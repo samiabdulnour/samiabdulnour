@@ -4,9 +4,14 @@
 //   npm run booklet                      # public/portfolio/sami-abdulnour-portfolio-2026.pdf
 //   npm run booklet -- path/to/other.pdf
 //
-// Needs `pdfinfo` and `pdftoppm` (poppler-utils). The pictures are checked in, so the
-// site builds without them. After a new export, also go through src/data/portfolio.json:
+// Needs `pdfinfo`, `pdftotext` and `pdftoppm` (poppler-utils). The pictures are checked in,
+// so the site builds without them. After a new export, also go through src/data/portfolio.json:
 // the labels and the page numbers of the projects are written by hand.
+//
+// A new export goes through scripts/clean-portfolio.py first. InDesign keeps the cropped-off
+// title blocks of the drawings in the file as text nobody sees, with addresses and tax numbers.
+// This script stops when the text of the PDF still has that kind of thing in it. If what it
+// found is printed on a page on purpose, run it again with `-- --seen`.
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -15,8 +20,20 @@ import { join, resolve } from 'node:path';
 import sharp from 'sharp';
 
 const root = resolve(import.meta.dirname, '..');
-const pdf = resolve(process.argv[2] ?? join(root, 'public/portfolio/sami-abdulnour-portfolio-2026.pdf'));
+const args = process.argv.slice(2);
+const pdf = resolve(args.find((arg) => !arg.startsWith('--')) ?? join(root, 'public/portfolio/sami-abdulnour-portfolio-2026.pdf'));
 const out = join(root, 'src/assets/portfolio/2026');
+
+// Czech company and tax numbers, chamber authorisations, e-mail addresses, phone numbers.
+const PRIVATE = /(?:^|[^\p{L}])(?:DIČ|IČO?)\s*:|autorizace|[\w.+-]+@[\w-]+\.[\w.]+|\+420/iu;
+const text = execFileSync('pdftotext', [pdf, '-'], { encoding: 'utf8', maxBuffer: 1 << 28 });
+const found = [...new Set(text.split('\n').map((line) => line.trim()).filter((line) => PRIVATE.test(line)))];
+if (found.length && !args.includes('--seen')) {
+  console.error(`The text of ${pdf} holds ${found.length} lines that look private:`);
+  for (const line of found.slice(0, 20)) console.error(`  ${line}`);
+  console.error('Clean the file with scripts/clean-portfolio.py, or run again with `-- --seen` if this is meant to be public.');
+  process.exit(1);
+}
 
 // Width of a two-page picture. Single pages (a cover on its own) come out half as wide.
 const SPREAD_WIDTH = 3200;
