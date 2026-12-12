@@ -227,6 +227,14 @@ a.chip:hover {
   }
 }
 
+/* On paper nothing scrolls into view, so nothing may wait for it. */
+@media print {
+  .js [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
 /* Picture viewer, built by src/scripts/lightbox.ts. */
 .lightbox {
   width: 100vw;
@@ -251,6 +259,7 @@ a.chip:hover {
 }
 
 .lightbox__image {
+  grid-area: 1 / 1;
   width: 100%;
   height: 100%;
   padding: clamp(0.5rem, 2vw, 1.5rem);
@@ -258,7 +267,29 @@ a.chip:hover {
   pointer-events: none;
 }
 
+/* The picture before stays out of sight while the next one is on its way. */
+.lightbox[data-state='loading'] .lightbox__image,
+.lightbox[data-state='error'] .lightbox__image {
+  visibility: hidden;
+}
+
+.lightbox__note {
+  grid-area: 1 / 1;
+  place-self: center;
+  padding: 1rem var(--gutter);
+  font-size: var(--text-s);
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+  cursor: default;
+}
+
+.lightbox__note:empty {
+  display: none;
+}
+
 .lightbox__bar {
+  grid-row: 2;
   display: flex;
   align-items: center;
   gap: 0.5rem;

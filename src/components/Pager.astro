@@ -53,6 +53,7 @@ const { prev, next, back } = Astro.props;
 
   .pager__step {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: center;
     gap: 0.6rem;
     padding: clamp(1.5rem, 4vw, 3rem) var(--gutter);
@@ -75,6 +76,7 @@ const { prev, next, back } = Astro.props;
   .pager__title {
     font-size: var(--display-s);
     text-transform: uppercase;
+    overflow-wrap: anywhere;
   }
 
   .pager__back {
@@ -111,6 +113,26 @@ const { prev, next, back } = Astro.props;
     .pager__step--next {
       grid-column: 2;
       border-left: var(--rule) solid var(--paper);
+    }
+  }
+
+  /* Too narrow for two long titles next to each other: one below the other. */
+  @media (max-width: 26rem) {
+    .pager {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .pager__step--next {
+      grid-column: 1;
+      border-left: 0;
+    }
+
+    .pager__step + .pager__back + .pager__step--next {
+      border-top: var(--rule) solid var(--paper);
+    }
+
+    .pager__back {
+      grid-row: 3;
     }
   }
 </style>

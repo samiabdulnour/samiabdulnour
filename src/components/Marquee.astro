@@ -54,6 +54,12 @@ const repeat = Array.from({ length: Math.max(4, Math.ceil(10 / items.length)) })
     color: var(--bg);
   }
 
+  /* A ring outside the band would be cut off at the sides and lost against the neighbours. */
+  .marquee:focus-visible {
+    outline: calc(var(--rule) * 2) solid var(--ink);
+    outline-offset: calc(var(--rule) * -2);
+  }
+
   .marquee__track {
     display: flex;
     width: max-content;

@@ -16,6 +16,11 @@ export const nav = [
   { label: 'Contact', href: '/contact/' },
 ];
 
+/** The number as a link. "00" is only the international prefix in some countries, "+" works from everywhere. */
+export function phoneHref(phone: string): string {
+  return `tel:${phone.replace(/^00/, '+').replace(/[^\d+]/g, '')}`;
+}
+
 /** "00420721202705" reads better as "+420 721 202 705". The number itself is unchanged. */
 export function formatPhone(phone: string): string {
   const digits = phone.replace(/^00/, '+');

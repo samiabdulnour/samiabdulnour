@@ -1,6 +1,6 @@
 ---
 import Mark from './Mark.astro';
-import { formatPhone, nav, site } from '../lib/site';
+import { formatPhone, nav, phoneHref, site } from '../lib/site';
 import { withBase } from '../lib/paths';
 
 interface Props {
@@ -41,13 +41,17 @@ const wall = Array.from({ length: 8 });
   </a>
 
   <div class="footer__bar wrap">
-    <span class="footer__sign"><Mark size={22} /> © {new Date().getFullYear()} {site.person}</span>
+    <span class="footer__sign">
+      <Mark size={22} /> © {new Date().getFullYear()} {site.person}
+      <!-- Stops the running bands, the hero and the films (initMotion in src/scripts/site.ts). -->
+      <button type="button" class="footer__motion" data-motion data-pause="Pause motion" data-play="Play motion">Pause motion</button>
+    </span>
     <nav aria-label="Footer">
       {nav.map((item) => <a href={withBase(item.href)}>{item.label}</a>)}
     </nav>
     <span>
       <a href={`mailto:${site.email}`}>{site.email}</a>
-      <a href={`tel:${site.phone}`}>{formatPhone(site.phone)}</a>
+      <a href={phoneHref(site.phone)}>{formatPhone(site.phone)}</a>
     </span>
   </div>
 </footer>
@@ -142,5 +146,32 @@ const wall = Array.from({ length: 8 });
   .footer__bar a:hover {
     color: var(--mint);
     text-decoration: underline;
+  }
+
+  .footer__motion {
+    min-height: 1.75rem;
+    padding: 0.15rem 0.55rem;
+    border: 2px solid currentcolor;
+    background: none;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+  }
+
+  .footer__motion:hover {
+    border-color: var(--mint);
+    background: var(--mint);
+    color: var(--ink);
+  }
+
+  /* Nothing to stop without the script, or when the system already asks for less motion. */
+  :global(html:not(.js)) .footer__motion {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .footer__motion {
+      display: none;
+    }
   }
 </style>

@@ -54,7 +54,10 @@ const description = plain.length > 170 ? `${plain.slice(0, plain.lastIndexOf(' '
       data.video && (
         <div class="project__film">
           <video
+            data-film
+            aria-label={`Film: ${heading}`}
             controls
+            muted
             playsinline
             preload="metadata"
             poster={data.cover.src}

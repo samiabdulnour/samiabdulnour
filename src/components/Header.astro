@@ -79,6 +79,17 @@ const current = nav.find((item) => item.href !== '/' && path.startsWith(item.hre
     box-shadow: 5px 5px 0 var(--ink);
   }
 
+  /* The ring sits inside the box, so it shows on every page colour, black included. */
+  a.box:focus-visible,
+  .nav a:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -6px;
+  }
+
+  .nav a:focus-visible {
+    outline-offset: -2px;
+  }
+
   .nav {
     padding: 0 0.35rem;
   }

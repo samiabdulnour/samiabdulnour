@@ -1,6 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
-import { formatPhone, site } from '../lib/site';
+import { formatPhone, phoneHref, site } from '../lib/site';
 ---
 
 <Base title="Contact" description={`Write to ${site.person}: ${site.email}.`} theme="mint" footerContact={false}>
@@ -10,7 +10,7 @@ import { formatPhone, site } from '../lib/site';
       <a class="contact__mail" href={`mailto:${site.email}`} data-copy={site.email} data-cursor="Click to copy">{site.email}</a>
     </h1>
     <p data-reveal>
-      <a class="contact__phone display" href={`tel:${site.phone}`}>{formatPhone(site.phone)}</a>
+      <a class="contact__phone display" href={phoneHref(site.phone)}>{formatPhone(site.phone)}</a>
     </p>
     <p data-reveal>
       <!-- The old site had a form here. Until there is a place to send forms to, the button opens the mail app. -->
@@ -41,7 +41,8 @@ import { formatPhone, site } from '../lib/site';
     overflow-wrap: anywhere;
   }
 
-  .contact__mail:hover {
+  .contact__mail:hover,
+  .contact__phone:hover {
     text-decoration: underline;
     text-decoration-thickness: 0.06em;
     text-underline-offset: 0.12em;
@@ -51,7 +52,4 @@ import { formatPhone, site } from '../lib/site';
     font-size: var(--display-m);
   }
 
-  .contact__phone:hover {
-    color: var(--red);
-  }
 </style>

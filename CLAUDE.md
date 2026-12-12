@@ -17,7 +17,8 @@ The first version carries the old site's content over as it was. New content com
 - `astro:assets` `<Image>` for all pictures. Never ship raw originals.
 - Plain CSS with custom properties (`src/styles/tokens.css`, `base.css`), scoped styles in components. No CSS or UI framework.
 - Fonts are self-hosted through Fontsource: Bricolage Grotesque (variable, width axis) and IBM Plex Mono. The old fonts (Host, RL Zetka) are licensed to Squarespace only.
-- Interaction is vanilla TypeScript in `src/scripts/`. Pages swap through Astro's `ClientRouter`, so every feature starts on `astro:page-load` and cleans up on `astro:before-swap`. Everything must work without JavaScript and respect `prefers-reduced-motion`.
+- Interaction is vanilla TypeScript in `src/scripts/`. Pages swap through Astro's `ClientRouter`, so every feature is started by `start()` in `site.ts` and cleans up on `astro:before-swap`. The first page starts as soon as the document is parsed, not on `astro:page-load`, which waits for every picture. Everything must work without JavaScript and respect `prefers-reduced-motion`.
+- **Anything that moves by itself can be stopped.** The button in the footer sets `html.is-still` and fires `site:motion` on `document`; bands, the hero and the films obey it. New moving parts have to as well.
 - **Previews: GitHub Pages.** `main` deploys to `https://samiabdulnour.github.io/samiabdulnour/`, every pull request to `.../pr-preview/pr-<n>/` (`.github/workflows/preview-*.yml`, branch `gh-pages`). The build reads `SITE_URL`, `BASE_PATH` and `PUBLIC_PREVIEW_LABEL`, so **every internal link goes through `withBase()`** from `src/lib/paths.ts`. Previews get `noindex`.
 - **Production host: not decided.** The domain still points at Squarespace.
 
@@ -38,6 +39,7 @@ src/
   scripts/     # architecton.ts (hero), site.ts (shared interaction), lightbox.ts, booklet.ts (page-turn viewer)
   styles/
 public/media/  # films (mp4) and their short silent loops for the tiles
+public/favicon.svg  # the mark; favicon.ico and apple-touch-icon.png are made from it (redo them if the mark changes)
 public/portfolio/  # the PDF portfolio as it was exported, linked from /portfolio/
 scripts/import-squarespace.mjs   # one-off migration from the old site
 scripts/render-portfolio.mjs     # turns the PDF portfolio into the pictures the booklet shows

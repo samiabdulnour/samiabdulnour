@@ -36,7 +36,7 @@ const host = external ? new URL(href).hostname.replace(/^www\./, '') : undefined
       sizes="(min-width: 60rem) 33vw, (min-width: 36rem) 50vw, 100vw"
       loading={eager ? 'eager' : 'lazy'}
     />
-    {preview && <video data-preview muted loop playsinline preload="none" src={withBase(preview)} />}
+    {preview && <video data-preview aria-hidden="true" tabindex="-1" muted loop playsinline preload="none" src={withBase(preview)} />}
   </span>
   <span class="tile__label">
     <span class="tile__title">{title}{external && <span class="visually-hidden"> (opens in a new tab)</span>}</span>

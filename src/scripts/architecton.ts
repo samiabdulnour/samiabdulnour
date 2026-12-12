@@ -81,7 +81,11 @@ export function initArchitecton(canvas: HTMLCanvasElement): () => void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return () => {};
 
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Nothing moves by itself for a visitor who asked for less motion, in the system
+  // settings or with the button in the footer (site.ts). Dragging still works.
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const root = document.documentElement;
+  let still = calm || root.classList.contains('is-still');
   const colours = PALETTE.map(abgr);
   let shift = Math.floor(Math.random() * colours.length);
   let tall = Math.random() < 0.5;
@@ -113,7 +117,13 @@ export function initArchitecton(canvas: HTMLCanvasElement): () => void {
     image = ctx!.createImageData(W, H);
     pixels = new Uint32Array(image.data.buffer);
     depth = new Float32Array(W * H);
-    dirty = true;
+    // A new size empties the canvas. Fill it again before this frame is painted.
+    if (frame) {
+      dirty = false;
+      draw();
+    } else {
+      dirty = true;
+    }
   }
 
   // Camera.
@@ -268,6 +278,7 @@ export function initArchitecton(canvas: HTMLCanvasElement): () => void {
 
   // Pointer: move to look around a little, drag to turn, click to rebuild.
   let dragging = false;
+  let pointer = -1; // the one pointer that drags
   let moved = 0;
   let lastX = 0;
   let lastY = 0;
@@ -324,7 +335,14 @@ export function initArchitecton(canvas: HTMLCanvasElement): () => void {
 
   function onDown(event: PointerEvent) {
     if ((event.target as Element).closest('a')) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (dragging) {
+      // A second finger: that is a pinch, not a drag.
+      dragging = false;
+      return;
+    }
     dragging = true;
+    pointer = event.pointerId;
     moved = 0;
     lastX = event.clientX;
     lastY = event.clientY;
@@ -333,7 +351,10 @@ export function initArchitecton(canvas: HTMLCanvasElement): () => void {
 
   function onMove(event: PointerEvent) {
     const rect = canvas.getBoundingClientRect();
+    // The release of the button can happen where the page does not hear it.
+    if (dragging && event.pointerType === 'mouse' && event.buttons === 0) dragging = false;
     if (dragging) {
+      if (event.pointerId !== pointer) return;
       const dx = event.clientX - lastX;
       const dy = event.clientY - lastY;
       moved += Math.abs(dx) + Math.abs(dy);
@@ -360,8 +381,9 @@ export function initArchitecton(canvas: HTMLCanvasElement): () => void {
   }
 
   function onUp(event: PointerEvent) {
-    if (!dragging) return;
+    if (!dragging || event.pointerId !== pointer) return;
     dragging = false;
+    if (event.type === 'pointercancel') return;
     if (moved < 6 && !(event.target as Element).closest('a')) rebuild();
     if (performance.now() - lastMove > 120) spin = 0;
   }
@@ -371,11 +393,21 @@ export function initArchitecton(canvas: HTMLCanvasElement): () => void {
     lookTY = 0;
   }
 
+  function onMotion() {
+    still = calm || root.classList.contains('is-still');
+    if (still) {
+      settle();
+      trail.length = 0;
+    }
+    dirty = true;
+  }
+
   hero.addEventListener('pointerdown', onDown);
   hero.addEventListener('pointermove', onMove);
   hero.addEventListener('pointerleave', onLeave);
   window.addEventListener('pointerup', onUp);
   window.addEventListener('pointercancel', onUp);
+  document.addEventListener('site:motion', onMotion);
 
   const sizes = new ResizeObserver(resize);
   sizes.observe(canvas);
@@ -397,5 +429,6 @@ export function initArchitecton(canvas: HTMLCanvasElement): () => void {
     hero.removeEventListener('pointerleave', onLeave);
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onUp);
+    document.removeEventListener('site:motion', onMotion);
   };
 }

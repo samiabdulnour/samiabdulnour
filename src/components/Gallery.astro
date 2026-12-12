@@ -14,7 +14,7 @@ const items: Item[] = await Promise.all(
   images.map(async (image, index) => ({
     ...image,
     ratio: image.src.width / image.src.height,
-    large: (await getImage({ src: image.src, width: Math.min(2000, image.src.width), format: 'webp', quality: 80 })).src,
+    large: (await getImage({ src: image.src, width: Math.min(2500, image.src.width), format: 'webp', quality: 80 })).src,
     number: index + 1,
   })),
 );
@@ -60,7 +60,7 @@ flush();
               <Image
                 src={item.src}
                 alt={item.alt}
-                widths={[480, 800, 1200, 1600].filter((w) => w <= item.src.width)}
+                widths={[480, 800, 1200, 1600, 2500].filter((w) => w <= item.src.width)}
                 sizes={`(min-width: 48rem) ${Math.ceil((100 * item.ratio) / width)}vw, 100vw`}
                 loading={item.number === 1 ? 'eager' : 'lazy'}
               />
