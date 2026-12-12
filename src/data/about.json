@@ -1,0 +1,62 @@
+{
+  "intro": [
+    "Ing. arch. Samí Abdulnour",
+    "Registered Architect, Czech Chamber of Architects (ČKA)",
+    "Registration No. 05738"
+  ],
+  "entries": [
+    {
+      "title": "FUSE ARCHITECTS, SYDNEY",
+      "period": "MAY 2026 – PRESENT",
+      "text": "Working on residential projects across Sydney as a member of the Fuse team.",
+      "link": {
+        "label": "www.fusearchitects.com.au",
+        "href": "http://www.fusearchitects.com.au"
+      }
+    },
+    {
+      "title": "ROMAN BRYCHTA ARCHITEKTI ARCHITECTURE STUDIO",
+      "period": "MARCH 2022 – JANUARY 2026",
+      "text": "Working on various projects as a member of the RBA Studio team.",
+      "link": {
+        "label": "www.brychtaarchitekti.cz",
+        "href": "http://www.brychtaarchitekti.cz"
+      }
+    },
+    {
+      "title": "MASTER AT ARCHITECTURE AND URBANISM, FACULTY OF ARTS AND ARCHITECTURE, TU OF LIBEREC",
+      "period": "2019 – 2022",
+      "text": "Completed a two-year program focused on the design of large public buildings and reconstructions. Graduated with a high-speed railway station project."
+    },
+    {
+      "title": "STUDY INTERNSHIP AT CVUT, STUDIO KROPP, HULÍN, HÁJEK",
+      "period": "2021",
+      "text": "Engaged in a semester-long project to enhance the riverside area of Karlovy Vary."
+    },
+    {
+      "title": "INTERNSHIP AT PETR STOLÍN ARCHITEKT",
+      "period": "2019",
+      "text": "Worked for one month on an architectural competition for the Liberec bus terminal."
+    },
+    {
+      "title": "NATIONAL INSTITUTE FOR THE PROTECTION AND CONSERVATION OF MONUMENTS AND SITES",
+      "period": "2019",
+      "text": "Employed for three months to contribute to the exhibition “Gallasové and Clam-Gallasové: Nobles of Northern Bohemia,” where I created 3D printed models of baroque monuments."
+    },
+    {
+      "title": "ARCHITECTURE AND URBANISM, FACULTY OF ARTS AND ARCHITECTURE, TU OF LIBEREC",
+      "period": "2015 – 2019",
+      "text": "Completed a four-year program covering the fundamentals of architecture and urban design. Final project: Embassy of the Czech Republic in Addis Ababa."
+    },
+    {
+      "title": "FINE ARTS, VISUAL COMMUNICATION, TECHNICAL UNIVERSITY OF LIBEREC",
+      "period": "2019 – 2020",
+      "text": "Three semesters under the guidance of Doc. Stanislav Zippe."
+    },
+    {
+      "title": "STUDY OF TEACHING OF VOCATIONAL SUBJECTS, THE FACULTY OF SCIENCE, HUMANITIES AND EDUCATION, TECHNICAL UNIVERSITY OF LIBEREC",
+      "period": "2020",
+      "text": "Developed an interest in teaching but decided to focus solely on designing after one year of study. Explored psychoanalysis and the theory of archetypes."
+    }
+  ]
+}
