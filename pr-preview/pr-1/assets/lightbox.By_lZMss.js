@@ -1,0 +1,8 @@
+function e(e){let t=document.createElement(`dialog`);t.className=`lightbox`,t.setAttribute(`aria-label`,`Picture viewer`),t.innerHTML=`
+    <img class="lightbox__image" alt="" />
+    <div class="lightbox__bar">
+      <span class="lightbox__count" aria-live="polite"></span>
+      <button type="button" data-step="-1" aria-label="Previous picture">←</button>
+      <button type="button" data-step="1" aria-label="Next picture">→</button>
+      <button type="button" data-close aria-label="Close">✕</button>
+    </div>`,document.body.append(t);let n=t.querySelector(`.lightbox__image`),r=t.querySelector(`.lightbox__count`),i=0;function a(t){i=(t+e.length)%e.length;let a=e[i];n.src=a.href,n.alt=a.querySelector(`img`)?.alt??``,r.textContent=`${String(i+1).padStart(2,`0`)} / ${String(e.length).padStart(2,`0`)}`;let o=e[(i+1)%e.length];o&&e.length>1&&(new Image().src=o.href)}let o=n=>{n.metaKey||n.ctrlKey||n.shiftKey||(n.preventDefault(),a(e.indexOf(n.currentTarget)),t.showModal())};return e.forEach(e=>e.addEventListener(`click`,o)),t.addEventListener(`click`,e=>{let n=e.target,r=n.closest(`[data-step]`)?.dataset.step;r?a(i+Number(r)):(n===t||n.closest(`[data-close]`))&&t.close()}),t.addEventListener(`keydown`,e=>{e.key===`ArrowRight`&&a(i+1),e.key===`ArrowLeft`&&a(i-1)}),t.addEventListener(`close`,()=>e[i]?.focus()),()=>{e.forEach(e=>e.removeEventListener(`click`,o)),t.remove()}}export{e as initLightbox};
