@@ -9,8 +9,15 @@ export const site = {
   phone: contact.phone,
 };
 
+/** The current PDF portfolio, shown as a booklet on /portfolio/. From Dropbox: /01 WORK/02 PORTFOLIO/2026_AUSTRALIE 2. */
+export const portfolio = {
+  title: 'Samí Abdulnour, portfolio 2026',
+  pdf: '/portfolio/sami-abdulnour-portfolio-2026.pdf',
+};
+
 export const nav = [
   { label: 'Works', href: '/' },
+  { label: 'Portfolio', href: '/portfolio/' },
   { label: 'About', href: '/about/' },
   { label: 'Contact', href: '/contact/' },
 ];

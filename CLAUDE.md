@@ -35,9 +35,10 @@ src/
   components/  # Hero, Tile, Marquee, Gallery, ProjectPage, Pager, ...
   layouts/Base.astro
   pages/       # routes
-  scripts/     # architecton.ts (hero), site.ts (shared interaction), lightbox.ts
+  scripts/     # architecton.ts (hero), site.ts (shared interaction), lightbox.ts, booklet.ts (PDF page-turn viewer)
   styles/
 public/media/  # films (mp4) and their short silent loops for the tiles
+public/portfolio/  # the current PDF portfolio, shown as a booklet on /portfolio/ (path in src/lib/site.ts)
 scripts/import-squarespace.mjs   # one-off migration from the old site
 scripts/data/squarespace/        # raw pages of the old site, as fetched
 ```

@@ -248,6 +248,12 @@ function start() {
       if (canvas.isConnected) cleanups.push(initArchitecton(canvas));
     });
   }
+  const booklet = document.querySelector<HTMLElement>('[data-booklet]');
+  if (booklet) {
+    import('./booklet').then(({ initBooklet }) => {
+      if (booklet.isConnected) cleanups.push(initBooklet(booklet));
+    });
+  }
   const gallery = document.querySelectorAll<HTMLAnchorElement>('a[data-lightbox]');
   if (gallery.length) {
     import('./lightbox').then(({ initLightbox }) => {
