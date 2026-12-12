@@ -1,45 +1,76 @@
 ---
-// The 2026 portfolio as it was made: the original PDF, shown as a booklet you
-// page through (src/scripts/booklet.ts). Without JavaScript the PDF opens directly.
+// The 2026 portfolio as it is in the PDF, as a booklet to page through.
+// The pictures of the pages come from scripts/render-portfolio.mjs.
+import { statSync } from 'node:fs';
+import { join } from 'node:path';
+import Booklet from '../components/Booklet.astro';
+import home from '../data/home.json';
 import Base from '../layouts/Base.astro';
-import { withBase } from '../lib/paths';
-import { portfolio } from '../lib/site';
+import { chapters, pageCount, portfolio, sheets } from '../lib/portfolio';
 
-const pdf = withBase(portfolio.pdf);
+const megabytes = Math.round(statSync(join(process.cwd(), 'public', portfolio.pdf)).size / 1e6);
+const studio = home.collaboration[1];
+const older = home.marquees[0]?.href;
 ---
 
-<Base title="Portfolio 2026" description={`${portfolio.title}. Page through it or download the PDF.`} theme="yellow">
+<Base
+  title={portfolio.title}
+  description={`${portfolio.subtitle}: seven projects of Roman Brychta Architekti that Samí Abdulnour worked on, as a booklet.`}
+  image={sheets[0]?.image}
+>
   <header class="top wrap">
-    <div class="top__title">
-      <p class="chip" style="--dot: var(--red)" data-reveal>Portfolio · 2026</p>
-      <h1 data-reveal>Portfolio</h1>
+    <h1 data-reveal>{portfolio.title}</h1>
+    <div class="top__chips" data-reveal>
+      <span class="chip" style="--dot: var(--red)">{portfolio.subtitle}</span>
+      {studio && <span class="chip chip--plain">{studio}</span>}
+      <span class="chip chip--plain">{pageCount} pages</span>
     </div>
-    <p data-reveal>
-      <a class="button" href={pdf} download style="--shade: var(--red)">Download PDF <span aria-hidden="true">↓</span></a>
-    </p>
   </header>
 
-  <section class="booklet" data-booklet data-src={pdf} aria-label="Portfolio booklet">
-    <div class="booklet__stage" data-stage>
-      <p class="booklet__status" data-status aria-live="polite">
-        <span class="booklet__loading">Opening the portfolio…</span>
-        <span class="booklet__error">The booklet could not be opened here. <a href={pdf}>Open the PDF</a> instead.</span>
-        <noscript><a href={pdf}>Open the portfolio PDF</a></noscript>
-      </p>
-      <div class="book" data-book hidden>
-        <div class="stack stack-l" data-stack="l" hidden></div>
-        <div class="stack stack-r" data-stack="r"></div>
-        <div class="leaf leaf-l" data-leaf="l" hidden><canvas></canvas></div>
-        <div class="leaf leaf-r" data-leaf="r"><canvas></canvas></div>
-        <canvas class="flip" data-flip hidden aria-hidden="true"></canvas>
-        <div class="spine" aria-hidden="true"></div>
-        <div class="spine spine-deep" data-spine-deep aria-hidden="true"></div>
-      </div>
-    </div>
-    <div class="booklet__nav">
-      <button type="button" class="booklet__btn" data-prev aria-label="Previous page" disabled>←</button>
-      <span class="booklet__count" data-count aria-live="polite"></span>
-      <button type="button" class="booklet__btn" data-next aria-label="Next page" disabled>→</button>
+  <Booklet
+    sheets={sheets}
+    flat={portfolio.flat}
+    pdf={portfolio.pdf}
+    pdfSize={`${megabytes} MB`}
+    label={`${portfolio.title}, ${portfolio.subtitle}`}
+    store="portfolio-2026"
+  />
+
+  <section class="contents" aria-labelledby="contents-title">
+    <h2 class="contents__title wrap" id="contents-title">
+      <span>Projects</span>
+      <span>Page</span>
+    </h2>
+    <ol class="contents__list">
+      {
+        chapters.map((chapter) => (
+          <li>
+            <a class="contents__row wrap" href={`#page-${chapter.page}`} data-booklet-goto={chapter.page}>
+              <span class="contents__name display">{chapter.title}</span>
+              <span class="contents__page">{String(chapter.page).padStart(2, '0')}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ol>
+  </section>
+
+  <section class="notes wrap">
+    <p>
+      All seven projects are work of the studio Roman Brychta Architekti. The authors, the collaborators and what Samí did
+      on each project are listed on its first page.
+    </p>
+    <div class="notes__links">
+      <a class="chip" href="https://brychtaarchitekti.cz/" target="_blank" rel="noopener" style="--dot: var(--red)">
+        brychtaarchitekti.cz ↗<span class="visually-hidden"> (opens in a new tab)</span>
+      </a>
+      {
+        older && (
+          <a class="chip" href={older} target="_blank" rel="noopener" style="--dot: var(--mint)">
+            Older portfolio with the school projects ↗<span class="visually-hidden"> (opens in a new tab)</span>
+          </a>
+        )
+      }
     </div>
   </section>
 </Base>
@@ -50,212 +81,97 @@ const pdf = withBase(portfolio.pdf);
     flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 1rem 2rem;
-    padding-block: calc(var(--header) + clamp(1rem, 3vw, 2.5rem)) clamp(1rem, 2.5vw, 1.75rem);
-  }
-
-  .top__title {
-    display: grid;
-    justify-items: start;
-    gap: 0.9rem;
+    gap: 0.75rem 2rem;
+    padding-block: calc(var(--header) + 0.9rem) 0.9rem;
   }
 
   h1 {
-    font-size: var(--display-m);
-    line-height: 0.86;
+    font-size: var(--display-s);
+    text-transform: uppercase;
   }
 
-  .booklet {
-    border-top: var(--rule) solid var(--ink);
-    padding-bottom: clamp(2rem, 5vw, 4rem);
+  /* On a wide screen the heading, the whole book and its buttons fit on the screen together. */
+  @media (min-width: 44.01rem), (orientation: landscape) {
+    .top + :global(.booklet) {
+      --lead: calc(var(--display-s) * 0.92 + 1.8rem);
+    }
   }
 
-  .booklet__stage {
+  .top__chips,
+  .notes__links {
     display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 18rem;
-    padding: clamp(1rem, 3vw, 2rem) 20px 1.25rem;
-    overflow: hidden;
+    flex-wrap: wrap;
+    gap: 0.5rem;
   }
 
-  .booklet__status {
-    font-family: var(--font-mono);
-    font-size: var(--text-m);
-    text-align: center;
-  }
-
-  .booklet__loading,
-  .booklet__error {
-    display: none;
-  }
-
-  :global(.js) .booklet__loading {
-    display: inline;
-  }
-
-  .booklet__status[data-state='error'] .booklet__loading {
-    display: none;
-  }
-
-  .booklet__status[data-state='error'] .booklet__error {
-    display: inline;
-  }
-
-  .booklet__status[hidden] {
-    display: none;
-  }
-
-  /* Two leaves either side of a spine shadow, stacked page edges on the outer sides. */
-  .book {
-    position: relative;
-    touch-action: pan-y;
-    user-select: none;
-    cursor: pointer;
-    transition: transform 0.45s var(--ease);
-  }
-
-  .book[hidden] {
-    display: none;
-  }
-
-  /* A closed book sits centred on its single page. */
-  .book.closed-front {
-    transform: translateX(-25%);
-  }
-
-  .book.closed-back {
-    transform: translateX(25%);
-  }
-
-  .leaf {
-    position: absolute;
-    top: 0;
-    width: 50%;
-    height: 100%;
-    background: var(--paper);
-    box-shadow:
-      0 1px 2px rgb(0 0 0 / 0.12),
-      0 10px 28px rgb(0 0 0 / 0.18);
-  }
-
-  .leaf-l {
-    left: 0;
-  }
-
-  .leaf-r {
-    left: 50%;
-  }
-
-  .leaf canvas,
-  .flip {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-
-  .leaf[hidden],
-  .stack[hidden],
-  .flip[hidden] {
-    display: none;
-  }
-
-  /* The fold is drawn on one canvas over both pages. */
-  .flip {
-    position: absolute;
-    inset: 0;
-    z-index: 4;
-    pointer-events: none;
-  }
-
-  /* Spine: a soft shadow falling into the gutter. */
-  .spine {
-    position: absolute;
-    top: 0;
-    left: calc(50% - 28px);
-    z-index: 3;
-    width: 56px;
-    height: 100%;
-    background: linear-gradient(
-      90deg,
-      rgb(0 0 0 / 0) 0%,
-      rgb(0 0 0 / 0.06) 38%,
-      rgb(0 0 0 / 0.22) 50%,
-      rgb(0 0 0 / 0.08) 60%,
-      rgb(0 0 0 / 0) 100%
-    );
-    pointer-events: none;
-  }
-
-  .book.closed-front .spine,
-  .book.closed-back .spine {
-    display: none;
-  }
-
-  .spine-deep {
-    z-index: 5;
-    opacity: 0;
-  }
-
-  /* Stacked page edges; their width is set by the script. */
-  .stack {
-    position: absolute;
-    top: 3px;
-    bottom: 3px;
-    background: repeating-linear-gradient(90deg, #fff 0 1px, #d9d9d9 1px 2px);
-  }
-
-  .stack-r {
-    left: 100%;
-    border-right: 1px solid #b4b4b4;
-  }
-
-  .stack-l {
-    right: 100%;
-    border-left: 1px solid #b4b4b4;
-  }
-
-  .booklet__nav {
-    display: none;
-    align-items: center;
-    justify-content: center;
-    gap: 1.25rem;
-  }
-
-  :global(.js) .booklet__nav {
+  .contents__title {
     display: flex;
-  }
-
-  .booklet__btn {
-    width: 3.25rem;
-    height: 3.25rem;
-    border: var(--rule) solid var(--ink);
-    background: var(--paper);
-    color: var(--ink);
-    box-shadow: var(--shadow);
-    font-size: 1.5rem;
-    line-height: 1;
-    cursor: pointer;
-    transition:
-      transform 0.15s var(--ease),
-      box-shadow 0.15s var(--ease);
-  }
-
-  .booklet__btn:hover:not(:disabled) {
-    transform: translate(-2px, -2px);
-    box-shadow: 6px 6px 0 var(--ink);
-  }
-
-  .booklet__btn:disabled {
-    opacity: 0.3;
-    cursor: default;
-  }
-
-  .booklet__count {
-    min-width: 6.5em;
+    justify-content: space-between;
+    padding-block: clamp(2rem, 5vw, 3.5rem) 0.75rem;
+    border-bottom: var(--rule) solid var(--ink);
     font-family: var(--font-mono);
     font-size: var(--text-s);
+    font-stretch: normal;
+    font-weight: 500;
     letter-spacing: 0.04em;
-    text-align: center;
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+
+  .contents__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .contents__row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding-block: clamp(0.7rem, 1.6vw, 1.15rem);
+    border-bottom: var(--rule) solid var(--ink);
+    text-decoration: none;
+    transition:
+      background 0.15s,
+      color 0.15s,
+      padding 0.3s var(--ease);
+  }
+
+  .contents__name {
+    font-size: var(--display-s);
+    text-transform: uppercase;
+  }
+
+  .contents__page {
+    font-size: var(--text-l);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .contents__row:hover,
+  .contents__row:focus-visible {
+    background: var(--ink);
+    color: var(--paper);
+    padding-left: calc(var(--gutter) + 1rem);
+  }
+
+  .contents__row:focus-visible {
+    outline-offset: -6px;
+    outline-color: var(--mint);
+  }
+
+  .notes {
+    display: grid;
+    gap: 1.25rem;
+    padding-block: clamp(2rem, 5vw, 3.5rem) clamp(3rem, 7vw, 5rem);
+  }
+
+  .notes p {
+    max-width: 62ch;
+  }
+
+  /* The labels are long, on a phone they may run over two lines. */
+  .notes__links :global(.chip) {
+    white-space: normal;
   }
 </style>

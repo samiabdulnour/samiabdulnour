@@ -1,0 +1,49 @@
+{
+  "title": "Portfolio",
+  "subtitle": "Selected work 2022–2026",
+  "pdf": "/portfolio/sami-abdulnour-portfolio-2026.pdf",
+  "flat": [1, 28],
+  "chapters": [
+    { "title": "Academy of Arts, Architecture and Design Reconstruction", "sheet": 2 },
+    {
+      "title": "Renovation and extension of the health center Pod Marjánkou",
+      "sheet": 8,
+      "collab": "reconstruction-of-the-polyclinic-pod-marjnkou"
+    },
+    { "title": "Reconstruction of the southeast wing of the monastery in Milevsko", "sheet": 12 },
+    { "title": "Student Housing Hradec Kralove", "sheet": 16, "collab": "studentske-bydlen-campus-hk" },
+    { "title": "Freedom Square", "sheet": 19 },
+    { "title": "Břeclav Library", "sheet": 22, "collab": "library-of-breclav" },
+    { "title": "Brewery Terraces", "sheet": 25, "collab": "breweryterraces" }
+  ],
+  "sheets": [
+    "Cover: Portfolio, Sami Abdulnour, selected work 2022–2026.",
+    "Academy of Arts, Architecture and Design Reconstruction: a view of Prague over the river, the project facts and a description.",
+    "UMPRUM S4, visualisations: the view towards Prague Castle with the roof terrace, the new roof terrace, the new lift and the newly enclosed courtyard.",
+    "UMPRUM S4, drawings: formwork joints of the lift shaft in plans and elevations, and a cutaway view of the building.",
+    "UMPRUM S4, drawings of the interior: axonometric views of a studio, offices and the library, and a floor plan.",
+    "UMPRUM S3, drawings: skylight, acoustic ceiling, handrail detail and window sills. A photograph of an attic room with a costume on a mannequin.",
+    "UMPRUM S3, two photographs: a round window above a table, and visitors at an exhibition. Before completion, the space was used for a student semester exhibition. Photo: Typltová Apolena.",
+    "Renovation and extension of the health center Pod Marjánkou: an axonometric view of the building, the project facts and a description.",
+    "Health center Pod Marjánkou, drawings: site plan with the ground floor, 1:500, and a legend of the surfaces.",
+    "Health center Pod Marjánkou, visualisation: a garden path under trees next to the building.",
+    "Health center Pod Marjánkou, visualisations: the main entrance and the atrium.",
+    "Reconstruction of the southeast wing of the monastery in Milevsko: a photograph of the monastery, the project facts and a description.",
+    "Monastery in Milevsko, drawings: floor plan of the ground floor, longitudinal section of the south wing, floor plan of the roof truss and longitudinal view of the south wing.",
+    "Monastery in Milevsko, visualisation: the wing seen across the courtyard.",
+    "Monastery in Milevsko, visualisations: view to the cloister courtyard.",
+    "Student Housing Hradec Kralove: an axonometric view of the complex, the project facts and a description.",
+    "Student Housing Hradec Kralove, visualisations: the building from the street, the shared courtyard space and the accessible roof terrace.",
+    "Student Housing Hradec Kralove, visualisation: a covered walkway between a facade with coloured curtains and a wall of glass blocks.",
+    "Freedom Square: an aerial photograph of Kladno, the project facts and a description.",
+    "Freedom Square, drawings: floor plan, view and section of the public toilets and tobacco shop building, and a text on the concept.",
+    "Freedom Square, drawings: typical detail of the entrance door threshold, facade detail and roofing detail.",
+    "Břeclav Library: axonometric views of the building, the project facts and a description.",
+    "Břeclav Library, introductory report: floor plan of the 1st floor with its surroundings, and a text on the design.",
+    "Břeclav Library, visualisations: the library seen from the park, the seating stands inside and the café space.",
+    "Brewery Terraces: a photograph of the site in Vimperk, the project facts and a description.",
+    "Brewery Terraces, introductory report: drawings of the terraces and a text on the design.",
+    "Brewery Terraces, photographs: wooden cubes on the upper terrace, the upper terrace, and the access and lower terrace.",
+    "Back cover: the list of the seven projects."
+  ]
+}

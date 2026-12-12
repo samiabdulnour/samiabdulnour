@@ -1,5 +1,7 @@
 ---
 // Home. On the old site this was the "Works" page; the hero on top is new.
+// The yellow band led to a flip book of the school portfolio there. It opens the 2026
+// portfolio now, and /portfolio/ links on to the old flip book.
 import { getCollection } from 'astro:content';
 import Hero from '../components/Hero.astro';
 import Marquee from '../components/Marquee.astro';
@@ -38,8 +40,8 @@ const [portfolio, app] = home.marquees;
     portfolio && (
       <Marquee
         items={portfolio.items}
-        href={portfolio.href}
-        label="Portfolio as a flip book (opens in a new tab)"
+        href={withBase('/portfolio/')}
+        label="Portfolio 2022–2026 as a booklet"
         theme="yellow"
         font="mono"
         speed={70}

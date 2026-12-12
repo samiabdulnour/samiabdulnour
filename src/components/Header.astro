@@ -5,7 +5,7 @@ import { withBase } from '../lib/paths';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const path = Astro.url.pathname.slice(base.length) || '/';
-// Everything that is not About or Contact belongs to Works.
+// Everything that has no entry of its own belongs to Works.
 const current = nav.find((item) => item.href !== '/' && path.startsWith(item.href))?.href ?? (path.startsWith('/archive-privacy') ? '' : '/');
 ---
 
@@ -123,8 +123,13 @@ const current = nav.find((item) => item.href !== '/' && path.startsWith(item.hre
   }
 
   @media (max-width: 30rem) {
-    .hi {
+    .hi,
+    .logo__name {
       display: none;
+    }
+
+    .logo {
+      padding-inline: 0.45rem;
     }
 
     .nav a {
@@ -133,6 +138,22 @@ const current = nav.find((item) => item.href !== '/' && path.startsWith(item.hre
 
     .nav a::after {
       inset-inline: 0.45rem;
+    }
+  }
+
+  /* The smallest phones: the four entries still fit in one row. */
+  @media (max-width: 22.5rem) {
+    .nav {
+      padding: 0 0.15rem;
+      font-size: 0.68rem;
+    }
+
+    .nav a {
+      padding-inline: 0.28rem;
+    }
+
+    .nav a::after {
+      inset-inline: 0.28rem;
     }
   }
 </style>

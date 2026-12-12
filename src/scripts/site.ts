@@ -237,32 +237,38 @@ function initStretch(): Cleanup {
 }
 
 let cleanups: Cleanup[] = [];
+// Counts the starts, so a part that arrives late can tell that its page is no longer the current one.
+let round = 0;
 
 function start() {
+  // A page can be announced twice (a click before the first page has finished loading does that).
+  stop();
+  const mine = ++round;
   cleanups = [initReveal(), initMarquees(), initMarks(), initCursorChip(), initCopy(), initPreviews(), initHoverList(), initStretch()];
 
   // The heavier parts are only loaded on the pages that use them.
   const canvas = document.querySelector<HTMLCanvasElement>('[data-architecton]');
   if (canvas) {
     import('./architecton').then(({ initArchitecton }) => {
-      if (canvas.isConnected) cleanups.push(initArchitecton(canvas));
-    });
-  }
-  const booklet = document.querySelector<HTMLElement>('[data-booklet]');
-  if (booklet) {
-    import('./booklet').then(({ initBooklet }) => {
-      if (booklet.isConnected) cleanups.push(initBooklet(booklet));
+      if (mine === round && canvas.isConnected) cleanups.push(initArchitecton(canvas));
     });
   }
   const gallery = document.querySelectorAll<HTMLAnchorElement>('a[data-lightbox]');
   if (gallery.length) {
     import('./lightbox').then(({ initLightbox }) => {
-      if (gallery[0]!.isConnected) cleanups.push(initLightbox([...gallery]));
+      if (mine === round && gallery[0]!.isConnected) cleanups.push(initLightbox([...gallery]));
+    });
+  }
+  const booklet = document.querySelector<HTMLElement>('[data-booklet]');
+  if (booklet) {
+    import('./booklet').then(({ initBooklet }) => {
+      if (mine === round && booklet.isConnected) cleanups.push(initBooklet(booklet));
     });
   }
 }
 
 function stop() {
+  round++;
   cleanups.forEach((fn) => fn());
   cleanups = [];
 }

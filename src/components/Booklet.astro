@@ -1,0 +1,567 @@
+---
+// A PDF shown as a booklet that can be paged through. The pages are pictures made from
+// the PDF by scripts/render-portfolio.mjs, one per page of the PDF (a spread, or a
+// cover on its own). Without JavaScript the pictures are a plain list, one under the
+// other; src/scripts/booklet.ts turns the same list into the book.
+import { getImage } from 'astro:assets';
+import { withBase } from '../lib/paths';
+
+interface Props {
+  /** The pictures in reading order, each with a description of what is on it. */
+  sheets: { image: ImageMetadata; label: string }[];
+  /** Numbers (from 1) of spreads that are one flat picture, like a cover drawn across both pages. */
+  flat?: number[];
+  /** Address of the PDF itself. */
+  pdf: string;
+  /** Its size, for the label of the link. */
+  pdfSize: string;
+  /** What the booklet is, for screen readers. */
+  label: string;
+  /** Name under which the browser keeps the open page during a visit. */
+  store: string;
+}
+
+const { sheets, flat = [], pdf, pdfSize, label, store } = Astro.props;
+
+// The book is at most two pages of 56rem wide, on screens with up to three pixels per point.
+const WIDTHS = [1280, 1920, 2560, 3200];
+const widest = Math.max(...sheets.map((sheet) => sheet.image.width));
+
+let page = 1;
+const items = await Promise.all(
+  sheets.map(async ({ image, label }) => {
+    const single = image.width < image.height;
+    const first = page;
+    page += single ? 1 : 2;
+    // A cover on its own is half as wide as a spread, and so are its files.
+    const widths = [...new Set(WIDTHS.map((width) => Math.min(image.width, Math.round((width * image.width) / widest))))];
+    const files = await Promise.all(
+      widths.map(async (width) => {
+        const file = await getImage({ src: image, width, format: 'webp', quality: 80 });
+        return [width, file.src] as [number, string];
+      }),
+    );
+    return { label, single, first, files, width: image.width, height: image.height };
+  }),
+);
+const pages = page - 1;
+const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest / 2);
+---
+
+<section
+  class="booklet"
+  data-booklet
+  data-flat={flat.join(',')}
+  data-store={store}
+  aria-label={label}
+  style={`--ratio: ${ratio.toFixed(4)}`}
+>
+  <div class="booklet__stage">
+    <div class="booklet__view" data-booklet-view>
+      <div class="booklet__book" data-booklet-book data-view="both">
+        <div class="booklet__stack booklet__stack--l" data-stack="l" hidden></div>
+        <div class="booklet__stack booklet__stack--r" data-stack="r"></div>
+        <div class="booklet__leaf booklet__leaf--l" data-leaf="l" data-cursor="← Back"></div>
+        <div class="booklet__leaf booklet__leaf--r" data-leaf="r" data-cursor="Next →"></div>
+        <canvas class="booklet__flip" data-flip hidden></canvas>
+        <div class="booklet__spine"></div>
+        <div class="booklet__spine booklet__spine--deep" data-spine-deep></div>
+      </div>
+    </div>
+    <p class="booklet__status" data-booklet-status hidden></p>
+  </div>
+
+  <div class="booklet__bar">
+    <button class="booklet__key booklet__key--arrow" type="button" data-booklet-prev aria-label="Previous page">←</button>
+    <span class="booklet__count" data-booklet-count aria-hidden="true">01 / {String(pages).padStart(2, '0')}</span>
+    <button class="booklet__key booklet__key--arrow" type="button" data-booklet-next aria-label="Next page">→</button>
+    <span class="booklet__gap"></span>
+    <button class="booklet__key" type="button" data-booklet-zoom>Zoom <span aria-hidden="true">+</span></button>
+    <a class="booklet__key booklet__key--last" href={withBase(pdf)} target="_blank" rel="noopener">
+      PDF <span class="booklet__size">{pdfSize}</span> <span aria-hidden="true">↗</span>
+      <span class="visually-hidden">(opens in a new tab)</span>
+    </a>
+    <span class="visually-hidden" data-booklet-say aria-live="polite"></span>
+  </div>
+
+  <ol class="booklet__sheets">
+    {
+      items.map((item) => (
+        <li
+          id={`page-${item.first}`}
+          data-sheet
+          data-w={item.width}
+          data-h={item.height}
+          data-srcs={JSON.stringify(item.files)}
+        >
+          {!item.single && <span id={`page-${item.first + 1}`} />}
+          <img
+            src={item.files[Math.min(1, item.files.length - 1)]![1]}
+            srcset={item.files.map(([width, src]) => `${src} ${width}w`).join(', ')}
+            sizes="100vw"
+            width={item.width}
+            height={item.height}
+            alt={item.label}
+            loading="lazy"
+            decoding="async"
+          />
+        </li>
+      ))
+    }
+  </ol>
+</section>
+
+<style>
+  .booklet {
+    /* --lead, when the page sets it, is the height of what stands between the header and the book. */
+    /* Height of a page divided by its width. Set from the pictures. */
+    --ratio: 1.2727;
+    --bar: 3.5rem;
+    --pad: clamp(1rem, 3vw, 2.25rem);
+    /* Room for the page edges beside the book. */
+    --edge: 12px;
+    /* How one turn of a page moves the frame on a narrow screen. Set by the script. */
+    --turn: 0ms;
+  }
+
+  .booklet__stage {
+    position: relative;
+    display: grid;
+    place-items: center;
+    padding: var(--pad) var(--gutter);
+    border-top: var(--rule) solid var(--ink);
+    background: var(--ink);
+    overflow: hidden;
+    container-type: inline-size;
+  }
+
+  /* The frame the book is seen through. Its size is the size of the open book. */
+  .booklet__view {
+    /* The whole book and its buttons fit on the screen under the header. */
+    --room: calc(100svh - var(--header) - var(--lead, 0px) - var(--bar) - 2 * var(--pad) - 2 * var(--rule) - 0.5rem);
+    --page: min((100cqw - 2 * var(--edge)) / 2, max(var(--room), 15rem) / var(--ratio), 56rem);
+    position: relative;
+    width: calc(var(--page) * 2);
+    aspect-ratio: 2 / var(--ratio);
+    touch-action: pan-y pinch-zoom;
+  }
+
+  .booklet__book {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    transform-origin: 0 0;
+    transition: transform 0.6s cubic-bezier(0.4, 0.1, 0.2, 1);
+  }
+
+  /* Nothing to show before the first picture is there. The size is needed all the same. */
+  .booklet:not(.is-ready) .booklet__book {
+    visibility: hidden;
+  }
+
+  /* A closed book sits in the middle on its one page. */
+  .booklet__book.is-closed-front {
+    transform: translateX(-25%);
+  }
+
+  .booklet__book.is-closed-back {
+    transform: translateX(25%);
+  }
+
+  .booklet__leaf {
+    position: absolute;
+    top: 0;
+    width: 50%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--paper);
+    cursor: pointer;
+  }
+
+  .booklet__leaf--l {
+    left: 0;
+  }
+
+  .booklet__leaf--r {
+    left: 50%;
+  }
+
+  .booklet__flip {
+    position: absolute;
+    z-index: 3;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    pointer-events: none;
+  }
+
+  /* base.css makes every canvas a block, which would undo the hidden attribute. */
+  .booklet__flip[hidden] {
+    display: none;
+  }
+
+  /* Shadow in the gutter. The second one only shows while a page moves. */
+  .booklet__spine {
+    position: absolute;
+    z-index: 4;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 12%;
+    transform: translateX(-50%);
+    background: linear-gradient(
+      to right,
+      rgb(0 0 0 / 0) 0%,
+      rgb(0 0 0 / 0.06) 36%,
+      rgb(0 0 0 / 0.16) 49%,
+      rgb(0 0 0 / 0.22) 50%,
+      rgb(0 0 0 / 0.14) 52%,
+      rgb(0 0 0 / 0.05) 70%,
+      rgb(0 0 0 / 0) 100%
+    );
+    pointer-events: none;
+  }
+
+  .booklet__spine--deep {
+    z-index: 5;
+    opacity: 0;
+  }
+
+  .booklet__book.is-flat .booklet__spine:not(.booklet__spine--deep) {
+    display: none;
+  }
+
+  /* Edges of the pages that are not open, left and right of the book. */
+  .booklet__stack {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    width: 8px;
+    background: repeating-linear-gradient(to right, #f7f7f7 0 1px, #b9b9b9 1px 2px);
+    pointer-events: none;
+  }
+
+  .booklet__stack--l {
+    right: 100%;
+  }
+
+  .booklet__stack--r {
+    left: 100%;
+  }
+
+  .booklet__status {
+    position: absolute;
+    inset: auto 0 calc(var(--pad) / 2 - 0.6em);
+    color: var(--paper);
+    font-size: var(--text-s);
+    letter-spacing: 0.04em;
+    text-align: center;
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+
+  /* One page at a time on a narrow upright screen. The book is two pages wide as before,
+     the frame shows one of them and follows the turn. */
+  @media (max-width: 44rem) and (orientation: portrait) {
+    .booklet {
+      --mode: single;
+    }
+
+    .booklet__stage {
+      padding-inline: 0.5rem;
+    }
+
+    .booklet__view {
+      --page: min(100cqw, max(var(--room), 15rem) / var(--ratio));
+      width: var(--page);
+      aspect-ratio: 1 / var(--ratio);
+      overflow: hidden;
+    }
+
+    /* The frame moves at the pace of the fold. */
+    .booklet__book {
+      width: 200%;
+      transition: transform var(--turn) cubic-bezier(0.65, 0, 0.35, 1);
+    }
+
+    .booklet__book[data-view] {
+      transform: none;
+    }
+
+    .booklet__book[data-view='r'] {
+      transform: translateX(-50%);
+    }
+
+    /* A flat spread is shown whole, half the size. */
+    .booklet__book[data-view='both'] {
+      transform: translateY(25%) scale(0.5);
+    }
+
+    .booklet__stack {
+      display: none;
+    }
+  }
+
+  /* On a low screen the buttons may go below the fold, the pages get the height:
+     what is left under the header once the book is scrolled into place (see scroll-padding-top in base.css). */
+  @media (max-height: 34rem) {
+    .booklet__view {
+      --room: calc(100svh - var(--header) - 1rem - var(--rule) - 2 * var(--pad));
+    }
+
+    .booklet__stage {
+      --pad: 0.5rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .booklet__book {
+      transition: none;
+    }
+  }
+
+  /* The row of buttons under the book. */
+  .booklet__bar {
+    display: flex;
+    align-items: stretch;
+    min-height: var(--bar);
+    border-block: var(--rule) solid var(--ink);
+    background: var(--paper);
+    color: var(--ink);
+    font-size: var(--text-s);
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .booklet__key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5em;
+    min-width: var(--bar);
+    padding: 0 1.1em;
+    border: 0;
+    border-right: var(--rule) solid var(--ink);
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+    letter-spacing: inherit;
+    text-decoration: none;
+    text-transform: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+
+  .booklet__key--arrow {
+    padding: 0;
+    font-size: 1.25rem;
+  }
+
+  .booklet__key:hover {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .booklet__key[aria-disabled='true'] {
+    background: var(--paper);
+    color: rgb(0 0 0 / 0.3);
+    cursor: default;
+  }
+
+  .booklet__key:focus-visible {
+    outline-offset: -6px;
+  }
+
+  .booklet__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 9.5em;
+    padding: 0 1em;
+    border-right: var(--rule) solid var(--ink);
+    background: var(--yellow);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .booklet__gap {
+    flex: 1;
+    border-right: var(--rule) solid var(--ink);
+  }
+
+  .booklet__key--last {
+    border-right: 0;
+  }
+
+  @media (max-width: 36rem) {
+    .booklet__gap {
+      flex: 0;
+      border: 0;
+    }
+
+    .booklet__count {
+      flex: 1;
+      min-width: 0;
+      padding: 0 0.4em;
+    }
+
+    .booklet__key {
+      padding: 0 0.8em;
+    }
+
+    .booklet__size {
+      display: none;
+    }
+  }
+
+  /* The plain list: for readers without JavaScript, and when the book cannot start. */
+  .booklet__sheets {
+    display: grid;
+    gap: var(--rule);
+    padding: 0;
+    border-bottom: var(--rule) solid var(--ink);
+    background: var(--ink);
+    list-style: none;
+  }
+
+  .booklet__sheets img {
+    width: 100%;
+  }
+
+  :global(html.js) .booklet:not(.is-fallback) .booklet__sheets {
+    display: none;
+  }
+
+  :global(html:not(.js)) .booklet__stage,
+  :global(html:not(.js)) .booklet__bar > :not(a),
+  .booklet.is-fallback .booklet__stage,
+  .booklet.is-fallback .booklet__bar > :not(a) {
+    display: none;
+  }
+</style>
+
+<style is:global>
+  /* Pieces that src/scripts/booklet.ts builds. */
+
+  /* A picture is two pages wide: each leaf shows its half of it. */
+  .booklet__page {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 200%;
+    max-width: none;
+    height: 100%;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+
+  .booklet__page--r {
+    left: -100%;
+  }
+
+  .booklet__page--one {
+    width: 100%;
+  }
+
+  html.is-zoomed {
+    overflow: hidden;
+  }
+
+  .booklet-zoom {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #111;
+    color: var(--paper);
+  }
+
+  .booklet-zoom[open] {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .booklet-zoom::backdrop {
+    background: #000;
+  }
+
+  .booklet-zoom__pan {
+    display: grid;
+    overflow: auto;
+    overscroll-behavior: contain;
+    cursor: zoom-in;
+  }
+
+  .booklet-zoom__pan.is-largest {
+    cursor: zoom-out;
+  }
+
+  .booklet-zoom__pan.is-dragged {
+    cursor: grabbing;
+  }
+
+  .booklet-zoom__pan img {
+    width: 100%;
+    max-width: none;
+    height: auto;
+    margin: auto;
+    background: var(--paper) center / 100% 100% no-repeat;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+
+  .booklet-zoom__pan:focus-visible {
+    outline-offset: -4px;
+  }
+
+  .booklet-zoom__bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem var(--gutter);
+    border-top: 2px solid var(--paper);
+    background: var(--ink);
+    font-size: var(--text-s);
+    letter-spacing: 0.04em;
+  }
+
+  .booklet-zoom__count {
+    margin-right: auto;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .booklet-zoom__bar button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    border: 2px solid var(--paper);
+    background: var(--ink);
+    font-size: 1.1rem;
+    cursor: pointer;
+  }
+
+  .booklet-zoom__bar button:hover:not(:disabled) {
+    border-color: var(--mint);
+    background: var(--mint);
+    color: var(--ink);
+  }
+
+  .booklet-zoom__bar button:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  .booklet-zoom :focus-visible {
+    outline-color: var(--mint);
+  }
+</style>
