@@ -10,8 +10,9 @@ const base = process.env.BASE_PATH || '/';
 export default defineConfig({
   site,
   base,
-  // Old Squarespace URLs have no trailing slash (/works/parkhouse). Static hosts
-  // redirect those to the folder, so every old link keeps working.
+  // Old Squarespace URLs have no trailing slash (/works/parkhouse). Every page is built as
+  // a folder, and it is the host that sends /works/parkhouse on to /works/parkhouse/.
+  // GitHub Pages, Netlify and Cloudflare Pages do; check before the domain moves (CLAUDE.md).
   trailingSlash: 'always',
   build: {
     // GitHub Pages runs Jekyll, which drops folders starting with "_".

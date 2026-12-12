@@ -4,6 +4,7 @@ import type { CollectionEntry } from 'astro:content';
 import { render } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import { withBase } from '../lib/paths';
+import { site } from '../lib/site';
 import Gallery from './Gallery.astro';
 import Pager from './Pager.astro';
 
@@ -33,8 +34,10 @@ function clock(seconds: number): string {
 }
 
 // First sentences of the text, for search engines and link previews.
+// A project without text is described by what its page already says.
 const plain = (entry.body ?? '').replace(/[*_`#>\\]/g, '').replace(/\s+/g, ' ').trim();
-const description = plain.length > 170 ? `${plain.slice(0, plain.lastIndexOf(' ', 167))}…` : plain || undefined;
+const facts = [heading, data.subheading, data.subtitle, data.kicker && `${data.kicker} by ${site.person}`].filter(Boolean).join('. ');
+const description = plain.length > 170 ? `${plain.slice(0, plain.lastIndexOf(' ', 167))}…` : plain || facts;
 ---
 
 <Base title={data.title} description={description} theme={data.theme} image={data.cover}>

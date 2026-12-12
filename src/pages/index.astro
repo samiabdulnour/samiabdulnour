@@ -10,17 +10,27 @@ import Tile from '../components/Tile.astro';
 import home from '../data/home.json';
 import Base from '../layouts/Base.astro';
 import { withBase } from '../lib/paths';
+import { site } from '../lib/site';
 
 const collab = (await getCollection('collab')).sort((a, b) => a.data.order - b.data.order);
 const works = (await getCollection('works')).sort((a, b) => a.data.order - b.data.order);
 const stuff = (await getCollection('stuff')).sort((a, b) => a.data.order - b.data.order);
 const [portfolio, app] = home.marquees;
+
+// Tells search engines whose site this is. Only facts the site itself states.
+const home_url = new URL(withBase('/'), Astro.site).href;
+const about_url = new URL(withBase('/about/'), Astro.site).href;
+const linked = [
+  { '@context': 'https://schema.org', '@type': 'WebSite', name: site.name, alternateName: site.person, url: home_url },
+  { '@context': 'https://schema.org', '@type': 'Person', name: site.person, jobTitle: 'Architect', url: about_url },
+];
 ---
 
 <Base
   description="Samí Abdulnour, architect. Architecture, visualisation, 3D reconstruction, apps and digital art."
   image={works[0]?.data.cover}
 >
+  <script type="application/ld+json" is:inline set:html={JSON.stringify(linked)} />
   <Hero />
 
   <section id="collaboration" class="theme-white">
