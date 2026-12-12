@@ -31,7 +31,16 @@ const { title, description, theme = 'white', image, footerContact = true, noinde
 const fullTitle = title ? `${title} — ${site.name}` : `${site.name} | ${site.tagline}`;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const previewLabel = import.meta.env.PUBLIC_PREVIEW_LABEL;
-const og = await getImage({ src: image ?? fallbackCover, width: 1200, height: 630, fit: 'cover', format: 'jpg' });
+// The link preview is 1200 by 630, or smaller in the same shape when the cover is smaller: never enlarged.
+const cover = image ?? fallbackCover;
+const fit = Math.min(1, cover.width / 1200, cover.height / 630);
+const og = await getImage({
+  src: cover,
+  width: Math.round(1200 * fit),
+  height: Math.round(630 * fit),
+  fit: 'cover',
+  format: 'jpg',
+});
 const favicon = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/favicon.svg`;
 ---
 
@@ -58,17 +67,27 @@ const favicon = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/favicon.svg`;
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="generator" content={Astro.generator} />
     <script is:inline>
-      // The router replaces the attributes of <html> with every page it swaps in,
-      // so the class has to be put back each time.
+      // "js" hides what the site script reveals. That script (src/scripts/site.ts) adds
+      // "is-live" when it runs and carries both classes over to every page the router
+      // swaps in. If it has not arrived after a while, show the page as it is without
+      // JavaScript. The plain list of the booklet's pages appears then, and a link to
+      // one of them (#page-N) has to be followed again: it found nothing while they were hidden.
       document.documentElement.classList.add('js');
-      document.addEventListener('astro:after-swap', () => document.documentElement.classList.add('js'));
-      // "js" hides what the site script reveals. If that script has not arrived after a
-      // while (it adds "is-live"), show the page as it is without JavaScript.
       setTimeout(() => {
-        if (!document.documentElement.classList.contains('is-live')) document.documentElement.classList.remove('js');
+        if (document.documentElement.classList.contains('is-live')) return;
+        document.documentElement.classList.remove('js');
+        if (/^#page-\d+$/.test(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView();
       }, 4000);
     </script>
     <ClientRouter />
+    {
+      /* Before everything in the body: scripts of this kind run in the order they stand
+         in, and the site script must not wait for the viewer of the booklet, which is
+         asked for further down (Booklet.astro). */
+    }
+    <script>
+      import '../scripts/site.ts';
+    </script>
   </head>
   <body class={`theme-${theme}`}>
     <a class="skip-link" href="#content">Skip to content</a>
@@ -79,9 +98,6 @@ const favicon = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/favicon.svg`;
     <Footer contact={footerContact} />
     <div class="cursor-chip" data-cursor-chip aria-hidden="true"></div>
     {previewLabel && <div class="preview-label">Preview · {previewLabel}</div>}
-    <script>
-      import '../scripts/site.ts';
-    </script>
   </body>
 </html>
 
@@ -117,12 +133,21 @@ const favicon = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/favicon.svg`;
     scale: 1;
   }
 
+  /* Right under the boxes of the header on the right, above the first line of any page. The
+     bottom corners belong to the hint of the hero. It is part of the page and scrolls away
+     with it: fixed, it lay on the booklet once a link had put that under the header. One
+     line, cut short where the branch name is long. On its way up it passes behind the
+     header (z-index 50), not over the menu. */
   .preview-label {
-    position: fixed;
+    position: absolute;
+    top: 3.75rem;
     right: 0.5rem;
-    bottom: 0.5rem;
-    z-index: 70;
+    z-index: 40;
+    max-width: calc(100% - 1rem);
+    overflow: hidden;
     padding: 0.25em 0.6em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     background: var(--ink);
     color: var(--yellow);
     font-size: 0.7rem;

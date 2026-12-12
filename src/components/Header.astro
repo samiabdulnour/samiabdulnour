@@ -133,6 +133,21 @@ const current = nav.find((item) => item.href !== '/' && path.startsWith(item.hre
     content: ';)';
   }
 
+  /* A fixed box is printed on every sheet, over whatever is there. On paper the header
+     stands once, at the top of the first one. */
+  @media print {
+    .site-header {
+      position: absolute;
+    }
+  }
+
+  /* Logo, menu and "Say hi" need about 35rem in a row. Below that the tile goes: "Contact" in the menu leads to the same page. */
+  @media (max-width: 36rem) {
+    .hi {
+      display: none;
+    }
+  }
+
   @media (max-width: 30rem) {
     .hi,
     .logo__name {

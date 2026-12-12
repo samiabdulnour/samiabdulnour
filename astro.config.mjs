@@ -1,5 +1,5 @@
 // @ts-check
-import { defineConfig } from 'astro/config';
+import { defineConfig, sharpImageService } from 'astro/config';
 import { satteri } from '@astrojs/markdown-satteri';
 
 // Production runs at the root of samiabdulnour.com. Previews on GitHub Pages live
@@ -18,6 +18,12 @@ export default defineConfig({
     // GitHub Pages runs Jekyll, which drops folders starting with "_".
     assets: 'assets',
   },
+  image: {
+    // JPEG is only written where colour matters more than weight: the largest pictures of
+    // the booklet, whose drawings have thin coloured lines, and the pictures for link
+    // previews. They keep the colour of every pixel instead of every second one.
+    service: sharpImageService({ jpeg: { chromaSubsampling: '4:4:4', mozjpeg: true } }),
+  },
   markdown: {
     // The imported text keeps its own quotes and dashes.
     processor: satteri({ features: { smartPunctuation: false } }),
@@ -25,8 +31,10 @@ export default defineConfig({
   vite: {
     build: {
       // Without a target the CSS minifier writes "@media (width<=60rem)", which Safari
-      // before 16.4 does not read: every breakpoint would be lost there.
-      cssTarget: ['chrome95', 'firefox95', 'safari14'],
+      // before 16.4 does not read: every breakpoint would be lost there. Safari on a phone
+      // is a target of its own: without it "-webkit-text-size-adjust" is taken out, and an
+      // iPhone on its side blows the text up.
+      cssTarget: ['chrome95', 'firefox95', 'safari14', 'ios14'],
     },
   },
 });

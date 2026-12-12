@@ -16,6 +16,8 @@ const collab = (await getCollection('collab')).sort((a, b) => a.data.order - b.d
 const works = (await getCollection('works')).sort((a, b) => a.data.order - b.data.order);
 const stuff = (await getCollection('stuff')).sort((a, b) => a.data.order - b.data.order);
 const [portfolio, app] = home.marquees;
+// The last tile of an odd list fills a whole row where the grid has two columns, and needs a wider picture for it.
+const lastOfOdd = (list: unknown[], index: number) => list.length % 2 === 1 && index === list.length - 1;
 
 // Tells search engines whose site this is. Only facts the site itself states.
 const home_url = new URL(withBase('/'), Astro.site).href;
@@ -40,7 +42,13 @@ const linked = [
     <div class="tiles">
       {
         collab.map((entry, index) => (
-          <Tile href={entry.data.url} title={entry.data.title} image={entry.data.image} index={index} eager={index < 3} />
+          <Tile
+            href={entry.data.url}
+            title={entry.data.title}
+            image={entry.data.image}
+            index={index}
+            alone={lastOfOdd(collab, index)}
+          />
         ))
       }
     </div>
@@ -71,6 +79,7 @@ const linked = [
             meta={entry.data.year ? String(entry.data.year) : undefined}
             preview={entry.data.video?.preview}
             index={index}
+            alone={lastOfOdd(works, index)}
           />
         ))
       }
@@ -103,6 +112,7 @@ const linked = [
             image={entry.data.cover}
             meta={entry.data.year ? String(entry.data.year) : undefined}
             index={index}
+            alone={lastOfOdd(stuff, index)}
           />
         ))
       }

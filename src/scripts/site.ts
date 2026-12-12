@@ -169,16 +169,30 @@ function initCursorChip(): Cleanup {
 function initCopy(): Cleanup {
   const undo: Cleanup[] = [];
   document.querySelectorAll<HTMLAnchorElement>('[data-copy]').forEach((link) => {
+    // A laptop with a touch screen has a mouse too: the finger gets the mail app, since the label
+    // that says "Copied" only follows a mouse.
+    let pointer = '';
+    const onDown = (event: PointerEvent) => {
+      pointer = event.pointerType;
+    };
     const onClick = (event: MouseEvent) => {
       // detail is 0 when the click comes from the keyboard or from assistive technology.
-      if (!fine.matches || !navigator.clipboard || event.detail === 0) return;
+      if (!fine.matches || !navigator.clipboard || event.detail === 0 || pointer !== 'mouse') return;
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       navigator.clipboard.writeText(link.dataset.copy ?? '').then(
         () => {
           link.dataset.cursorNow = 'Copied :)';
-          const chip = document.querySelector('[data-cursor-chip]');
-          if (chip) chip.textContent = 'Copied :)';
+          const chip = document.querySelector<HTMLElement>('[data-cursor-chip]');
+          if (chip) {
+            chip.textContent = 'Copied :)';
+            // After a scroll the label is hidden until the pointer moves: show it where the click was.
+            if (!chip.classList.contains('is-on')) {
+              chip.style.setProperty('--cx', `${event.clientX + 16}px`);
+              chip.style.setProperty('--cy', `${event.clientY + 18}px`);
+              chip.classList.add('is-on');
+            }
+          }
           window.setTimeout(() => delete link.dataset.cursorNow, 1600);
         },
         () => {
@@ -186,8 +200,12 @@ function initCopy(): Cleanup {
         },
       );
     };
+    link.addEventListener('pointerdown', onDown);
     link.addEventListener('click', onClick);
-    undo.push(() => link.removeEventListener('click', onClick));
+    undo.push(() => {
+      link.removeEventListener('pointerdown', onDown);
+      link.removeEventListener('click', onClick);
+    });
   });
   return () => undo.forEach((fn) => fn());
 }
@@ -292,52 +310,96 @@ function initStretch(): Cleanup {
 }
 
 /**
+ * A film that starts by itself costs megabytes nobody asked for. True when the browser says
+ * that the visitor wants to save data or that the connection is a slow one (Chrome and its
+ * relatives say; Safari and Firefox do not, there the film plays).
+ */
+function sparing(): boolean {
+  const net = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  return Boolean(net && (net.saveData || /2g|3g/.test(net.effectiveType ?? '')));
+}
+
+/**
  * The films of a project page run silently in a loop while they are on screen, as on the
- * old site. The controls stay, so anyone can stop them; nothing starts for a visitor who
- * asked for less motion.
+ * old site. The controls stay, so anyone can stop them. Nothing starts for a visitor who
+ * asked for less motion or less data, on a slow connection or in a tab that is not shown,
+ * and nothing of a film is fetched before it plays (preload="none" in ProjectPage.astro).
  */
 function initFilms(): Cleanup {
   const films = [...document.querySelectorAll<HTMLVideoElement>('video[data-film]')];
-  if (!films.length || calm.matches) return none;
+  if (!films.length) return none;
+  // Chrome starts a film on a click on its picture only once it has fetched some of it, and
+  // with preload="none" it has not. So a click that the browser left alone starts the film.
+  // The strip at the bottom is the browser's bar: its buttons do their own work.
+  const onClick = (event: MouseEvent) => {
+    const film = event.currentTarget as HTMLVideoElement;
+    if (film.getBoundingClientRect().bottom - event.clientY < 80) return;
+    setTimeout(() => {
+      if (film.paused && film.readyState === 0) film.play().catch(() => {});
+    });
+  };
+  films.forEach((film) => film.addEventListener('click', onClick));
+  const quiet = () => films.forEach((film) => film.removeEventListener('click', onClick));
+  if (calm.matches) return quiet;
   // Once the visitor has used the controls, the film is theirs.
   const taken = new WeakSet<HTMLVideoElement>();
-  const byHand = new WeakSet<HTMLVideoElement>();
+  const onScreen = new Set<HTMLVideoElement>();
+  const sync = () => {
+    const run = !isStill() && !document.hidden && !sparing();
+    for (const film of films) {
+      if (taken.has(film)) continue;
+      if (run && onScreen.has(film)) {
+        film.muted = true;
+        film.loop = true;
+        film.play().catch(() => {});
+      } else if (!film.paused) {
+        film.pause();
+      }
+    }
+  };
   const seen = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
         const film = entry.target as HTMLVideoElement;
-        if (taken.has(film)) continue;
-        if (entry.isIntersecting && !isStill()) {
-          film.muted = true;
-          film.loop = true;
-          byHand.delete(film);
-          film.play().catch(() => {});
-        } else if (!film.paused) {
-          byHand.delete(film);
-          film.pause();
-        }
+        if (entry.isIntersecting) onScreen.add(film);
+        else onScreen.delete(film);
       }
+      sync();
     },
     { threshold: 0.35 },
   );
-  const onPointer = (event: Event) => taken.add(event.currentTarget as HTMLVideoElement);
+  // The film that the pointer now down has just taken.
+  let fresh: HTMLVideoElement | null = null;
+  const onPointer = (event: Event) => {
+    const film = event.currentTarget as HTMLVideoElement;
+    if (event.type === 'pointerdown') fresh = taken.has(film) ? null : film;
+    taken.add(film);
+  };
+  // A finger that goes down on a film and then scrolls the page has not used the film. The
+  // browser calls that touch off, and the film is given back, or it would play on out of sight.
+  const onCancel = (event: Event) => {
+    if (!fresh || fresh !== event.currentTarget) return;
+    taken.delete(fresh);
+    fresh = null;
+    sync();
+  };
   films.forEach((film) => {
     seen.observe(film);
     film.addEventListener('pointerdown', onPointer);
+    film.addEventListener('pointercancel', onCancel);
     film.addEventListener('keydown', onPointer);
   });
-  const onMotion = () => {
-    if (!isStill()) return;
-    films.forEach((film) => {
-      if (!taken.has(film)) film.pause();
-    });
-  };
-  document.addEventListener('site:motion', onMotion);
+  // The button in the footer, and the tab going out of sight and coming back.
+  document.addEventListener('site:motion', sync);
+  document.addEventListener('visibilitychange', sync);
   return () => {
+    quiet();
     seen.disconnect();
-    document.removeEventListener('site:motion', onMotion);
+    document.removeEventListener('site:motion', sync);
+    document.removeEventListener('visibilitychange', sync);
     films.forEach((film) => {
       film.removeEventListener('pointerdown', onPointer);
+      film.removeEventListener('pointercancel', onCancel);
       film.removeEventListener('keydown', onPointer);
     });
   };
@@ -373,13 +435,39 @@ let cleanups: Cleanup[] = [];
 let round = 0;
 let live = false;
 
+// How the reader came to the page: by a link, or by going back, forward or reloading.
+// In the second case the browser puts the window where it was, and nothing should scroll.
+let arrival = '';
+document.addEventListener('astro:before-preparation', (event) => {
+  arrival = (event as Event & { navigationType?: string }).navigationType ?? 'push';
+});
+function returned(): boolean {
+  if (arrival) return arrival === 'traverse';
+  const [entry] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+  return entry?.type === 'reload' || entry?.type === 'back_forward';
+}
+
+/**
+ * The plain list of the booklet's pages takes over from the book. A link to a page
+ * (#page-N) still has to arrive there: the browser looked for it while the list was hidden.
+ */
+function showList(booklet: HTMLElement) {
+  booklet.classList.add('is-fallback');
+  // "Loading…" was about the book.
+  const status = booklet.querySelector('[data-booklet-status]');
+  if (status) status.textContent = '';
+  if (/^#page-\d+$/.test(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+}
+
 function start() {
-  // A page is announced more than once: this file starts it as soon as it runs, the router
-  // announces it again when the window has loaded, and once more if a link was clicked before that.
+  // A page is announced more than once: this file starts the first one as soon as it runs
+  // and the next ones after the swap, and the router announces each of them again later.
   if (live) return;
   live = true;
   const mine = ++round;
-  // "js" hides what is revealed later. "is-live" tells the page that this script did arrive (see Base.astro).
+  // The page waited four seconds for this script, gave up and shows itself as without JavaScript (Base.astro).
+  const late = !document.documentElement.classList.contains('js');
+  // "js" hides what is revealed later. "is-live" tells the page that this script did arrive.
   document.documentElement.classList.add('js', 'is-live');
   cleanups = [
     initMotion(),
@@ -397,21 +485,58 @@ function start() {
   // The heavier parts are only loaded on the pages that use them.
   const canvas = document.querySelector<HTMLCanvasElement>('[data-architecton]');
   if (canvas) {
-    import('./architecton').then(({ initArchitecton }) => {
-      if (mine === round && canvas.isConnected) cleanups.push(initArchitecton(canvas));
-    });
+    import('./architecton')
+      .then(({ initArchitecton }) => {
+        if (mine === round && canvas.isConnected) cleanups.push(initArchitecton(canvas));
+      })
+      // Without it the hero is the still drawing it starts as.
+      .catch(() => {});
   }
   const gallery = document.querySelectorAll<HTMLAnchorElement>('a[data-lightbox]');
   if (gallery.length) {
-    import('./lightbox').then(({ initLightbox }) => {
-      if (mine === round && gallery[0]!.isConnected) cleanups.push(initLightbox([...gallery]));
-    });
+    import('./lightbox')
+      .then(({ initLightbox }) => {
+        if (mine === round && gallery[0]!.isConnected) cleanups.push(initLightbox([...gallery]));
+      })
+      // Without it the pictures are plain links to the large files.
+      .catch(() => {});
   }
   const booklet = document.querySelector<HTMLElement>('[data-booklet]');
-  if (booklet) {
-    import('./booklet').then(({ initBooklet }) => {
-      if (mine === round && booklet.isConnected) cleanups.push(initBooklet(booklet));
-    });
+  if (booklet && late) {
+    // The plain list of pages is on screen and its pictures are on their way: it stays.
+    // The page that gave up has gone to the linked page already (Base.astro), and the
+    // reader may have scrolled on since.
+    booklet.classList.add('is-fallback');
+  } else if (booklet) {
+    const back = returned();
+    // Until the viewer has arrived the stage is an empty black box. After a moment it says
+    // why. When the viewer fails, or has not come for as long as the book waits for a
+    // picture, the plain list of pages takes over; a viewer that comes later is left out.
+    const status = booklet.querySelector('[data-booklet-status]');
+    let listed = false;
+    const list = () => {
+      if (listed || mine !== round || !booklet.isConnected) return;
+      listed = true;
+      showList(booklet);
+    };
+    const slow = window.setTimeout(() => {
+      if (status) status.textContent = 'Loading…';
+    }, 250);
+    const limit = window.setTimeout(list, 20000);
+    const settle = () => {
+      window.clearTimeout(slow);
+      window.clearTimeout(limit);
+    };
+    cleanups.push(settle);
+    import('./booklet')
+      .then(({ initBooklet }) => {
+        settle();
+        if (!listed && mine === round && booklet.isConnected) cleanups.push(initBooklet(booklet, { returned: back, showList }));
+      })
+      .catch(() => {
+        settle();
+        list();
+      });
   }
 }
 
@@ -422,9 +547,23 @@ function stop() {
   cleanups = [];
 }
 
-// The router announces the first page only when the window has loaded, which waits for every
-// picture. Nothing here needs them, so the first page starts as soon as the document is parsed.
+// The router announces a page ("astro:page-load") late: the first one when the window has
+// loaded, which waits for every picture, and a page it swaps in when the scripts of that
+// page have arrived. On the portfolio that is the viewer of the booklet: until it came,
+// the heading stayed hidden and nothing said why, and when it never came, for good.
+// Nothing here needs either, so a page starts as soon as it is there: the first one when
+// the document is parsed (last line), the next ones right after the swap.
+document.addEventListener('astro:after-swap', start);
 document.addEventListener('astro:page-load', start);
 document.addEventListener('astro:before-swap', stop);
+// The router gives <html> the attributes of the page it swaps in, and those have no classes.
+// "js" and "is-live" go onto the new page before the swap, so that the router puts the
+// window back (Back, Forward) in the layout that will be shown: with the classes added
+// afterwards, the book appeared above the place and pushed it down. This has to live here
+// and not in the inline script of Base.astro: if this file never ran, nothing reveals
+// what "js" hides, and the next pages must not be hidden either.
+document.addEventListener('astro:before-swap', (event) => {
+  (event as Event & { newDocument?: Document }).newDocument?.documentElement.classList.add('js', 'is-live');
+});
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
 else start();

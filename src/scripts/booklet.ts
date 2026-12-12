@@ -10,9 +10,11 @@
 // Turning a page is a fold seen flat from above, the way a flip book draws it: the
 // sheet folds along a slightly tilted line that travels across the spread, and the part
 // past the fold shows the next page the right way round (paper would show it mirrored,
-// which reads badly), with a soft band of shadow at the crease. It is drawn frame by
-// frame on one canvas laid over the book. The page underneath is swapped as soon as
-// the sheet lifts, as in a real book.
+// which reads badly), with a soft band of shadow at the crease. Nothing of this is a
+// drawing of the pages: the open pages stay where they are, and two more pictures are
+// laid over them and cut to shape frame by frame, the page that comes to light under
+// the sheet and the page on its back. So a page looks the same lying still and being
+// turned, on any screen. Only the shadows are drawn, on a canvas laid over the book.
 //
 // On a narrow upright screen there is room for one page only. The book stays the same,
 // the frame around it shows one page and moves along with the turn.
@@ -25,6 +27,8 @@ interface Sheet {
   label: string;
   /** Files of this picture: [width, address], small to large. */
   srcs: [number, string][];
+  /** The file a drawing is studied in, for the closer look only (see Booklet.astro). */
+  zoom: [number, string] | null;
   /** One page on its own (a cover) instead of a spread. */
   single: boolean;
   /** A spread that is one flat picture: no gutter shadow, and shown whole on a narrow screen. */
@@ -47,14 +51,6 @@ interface Loaded {
   r: HTMLImageElement | null;
 }
 
-/** One page of a loaded picture, as a region of its pixels. */
-interface Page {
-  img: HTMLImageElement;
-  sx: number;
-  sw: number;
-  sh: number;
-}
-
 type Point = [number, number];
 
 const FLIP_MS = 560; // one page turn
@@ -62,6 +58,10 @@ const PAN_MS = 380; // from the left page to the right one on a narrow screen
 const TILT = (9 * Math.PI) / 180; // tilt of the fold at mid-turn (the top corner leads)
 const HURRY = 0.55; // turns run faster while more are waiting
 const KEEP = 8; // pictures kept ready
+const WAITING = 6; // turns that can wait for the one that is running
+const LOAD_MS = 20000; // how long a turn waits for its pictures
+const CANVAS = 2048; // the widest canvas the shadows of a turn are drawn on
+const FAILED = 'This page did not load. Try again, or open the PDF.';
 const PAPER = '#fff';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -70,7 +70,9 @@ const none: Cleanup = () => {};
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 const pad = (value: number) => String(value).padStart(2, '0');
-const density = () => Math.min(window.devicePixelRatio || 1, 3);
+// Files are chosen for two pixels per point at most. A third one cannot be told apart on a
+// phone, and with it the pictures of the whole book weighed more than the PDF.
+const density = () => Math.min(window.devicePixelRatio || 1, 2);
 
 /** Resolves when the picture can be painted without a delay. */
 async function ready(img: HTMLImageElement): Promise<void> {
@@ -107,137 +109,155 @@ function clipPoly(poly: Point[], through: Point, normal: Point, keepPositive: bo
   return out;
 }
 
-function pathPoly(ctx: CanvasRenderingContext2D, poly: Point[]) {
-  ctx.beginPath();
-  poly.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
-  ctx.closePath();
+/** The sheet in the middle of a turn. */
+interface Fold {
+  /** 0 lying flat, 1 at the top of the turn. */
+  lift: number;
+  /** A point on the fold, and the unit normal of the fold that points away from the gutter. */
+  T: Point;
+  n: Point;
+  /** The part of the page that still lies flat. */
+  kept: Point[];
+  /** The part of the page that has left its place. */
+  past: Point[];
+  /** Where that part lies now, folded over. */
+  folded: Point[];
+  /** Width of the soft shading at the crease. */
+  band: number;
+  /** The page on the back of the sheet is laid from x over the width w, so that it covers the folded part. */
+  x: number;
+  w: number;
 }
 
 /**
- * Draw one frame of the fold. Coordinates are CSS pixels over the whole book: the gutter
- * is at x = W, the right page spans [W, 2W]. For a turn backwards the geometry is
- * mirrored, but the pages are always drawn the right way round.
- * `front` is the page being turned, `back` the page that shows on its other side as it
- * folds over. Either can be missing, then it is blank paper.
+ * Where the fold is at the moment t of a turn, 0 to 1. Coordinates are CSS pixels over
+ * the whole book, for a turn forwards: the gutter is at x = W, the page that turns spans
+ * [W, 2W]. A turn backwards is the mirror image of this.
  */
-function drawFold(
-  ctx: CanvasRenderingContext2D,
-  dir: number,
-  t: number,
-  front: Page | null,
-  back: Page | null,
-  W: number,
-  H: number,
-) {
-  const s = ctx.canvas.width / (2 * W);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  ctx.setTransform(s, 0, 0, s, 0, 0);
-  if (dir < 0) {
-    // Mirror the geometry only.
-    ctx.translate(2 * W, 0);
-    ctx.scale(-1, 1);
-  }
-
+function foldAt(t: number, W: number, H: number): Fold {
   const lift = Math.sin(Math.PI * t);
   const phi = TILT * lift;
   const fx = W * (1 - easeInOut(t)); // where the fold meets the top edge, counted from the gutter
-  const T: Point = [W + fx, 0]; // a point on the fold
-  const n: Point = [Math.cos(phi), -Math.sin(phi)]; // unit normal, pointing away from the gutter
+  const T: Point = [W + fx, 0];
+  const n: Point = [Math.cos(phi), -Math.sin(phi)];
   const sheet: Point[] = [
     [W, 0],
     [2 * W, 0],
     [2 * W, H],
     [W, H],
   ];
-  const kept = clipPoly(sheet, T, n, false); // still lying flat, shows the front
-  const past = clipPoly(sheet, T, n, true); // past the fold
-  // Outline of the part that is folded over: the region past the fold, reflected across it.
+  const kept = clipPoly(sheet, T, n, false);
+  const past = clipPoly(sheet, T, n, true);
+  // The region past the fold, reflected across it.
   const folded = past.map((p): Point => {
     const d = (p[0] - T[0]) * n[0] + (p[1] - T[1]) * n[1];
     return [p[0] - 2 * d * n[0], p[1] - 2 * d * n[1]];
   });
-  const band = W * (0.08 + 0.22 * lift); // width of the soft shading at the crease
+  const edge = folded.length ? Math.min(...folded.map((p) => p[0])) : 2 * W; // the moving edge of the sheet
+  const far = folded.length ? Math.max(...folded.map((p) => p[0])) : 2 * W; // how far the tilted crease reaches
+  // The page is stretched over the whole folded shape, so the slanted crease never
+  // reaches past the picture and shows the white behind it.
+  const x = Math.max(0, Math.min(edge, W));
+  return { lift, T, n, kept, past, folded, band: W * (0.08 + 0.22 * lift), x, w: Math.max(W, far - x) };
+}
 
-  // Draw a page upright at x, `w` wide (undoing the mirror of the geometry if there is one).
-  const drawPage = (page: Page | null, x: number, w = W) => {
-    ctx.save();
-    if (dir < 0) {
-      ctx.translate(2 * x + w, 0);
-      ctx.scale(-1, 1);
-    }
-    if (page) ctx.drawImage(page.img, page.sx, 0, page.sw, page.sh, x, 0, w, H);
-    else {
-      ctx.fillStyle = PAPER;
-      ctx.fillRect(x, 0, w, H);
-    }
-    ctx.restore();
+/** The shadows of one frame of a turn. `dir` -1 mirrors them for a turn backwards. */
+function drawShade(ctx: CanvasRenderingContext2D, dir: number, fold: Fold, W: number, H: number) {
+  const { lift, T, n, past, folded, band } = fold;
+  const s = ctx.canvas.width / (2 * W);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.setTransform(s, 0, 0, s, 0, 0);
+  if (dir < 0) {
+    ctx.translate(2 * W, 0);
+    ctx.scale(-1, 1);
+  }
+  const trace = (poly: Point[]) => {
+    poly.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    ctx.closePath();
   };
-  const shade = (from: Point, to: Point, a0: number, a1: number) => {
+  const shade = (from: Point, to: Point, alpha: number) => {
     const gradient = ctx.createLinearGradient(from[0], from[1], to[0], to[1]);
-    gradient.addColorStop(0, `rgba(0,0,0,${a0})`);
-    gradient.addColorStop(1, `rgba(0,0,0,${a1})`);
+    gradient.addColorStop(0, `rgba(0,0,0,${alpha})`);
+    gradient.addColorStop(1, 'rgba(0,0,0,0)');
     return gradient;
   };
 
-  // 1. The part of the sheet that still lies flat.
-  if (kept.length) {
+  // The soft shadow the lifted sheet casts on the page underneath.
+  if (past.length > 2) {
     ctx.save();
-    pathPoly(ctx, kept);
+    ctx.beginPath();
+    trace(past);
     ctx.clip();
-    drawPage(front, W);
-    ctx.restore();
-  }
-
-  // 2. The soft shadow the lifted sheet casts on the page underneath.
-  if (past.length) {
-    ctx.save();
-    pathPoly(ctx, past);
-    ctx.clip();
-    ctx.fillStyle = shade(T, [T[0] + n[0] * band, T[1] + n[1] * band], 0.16 * lift, 0);
+    ctx.fillStyle = shade(T, [T[0] + n[0] * band, T[1] + n[1] * band], 0.16 * lift);
     ctx.fillRect(W, 0, W, H);
     ctx.restore();
   }
 
-  // 3. The part that is folded over: the next page comes in upright behind the crease.
-  if (folded.length) {
-    const edge = Math.min(...folded.map((p) => p[0])); // the moving edge of the sheet
-    const far = Math.max(...folded.map((p) => p[0])); // how far the tilted crease reaches
+  if (folded.length > 2) {
+    // The shadow around the part that is folded over. Only what falls outside of it is kept.
     ctx.save();
-    pathPoly(ctx, folded);
-    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, 2 * W, H);
+    trace(folded);
+    ctx.clip('evenodd');
     ctx.shadowColor = `rgba(0,0,0,${0.22 * lift})`;
     ctx.shadowBlur = (14 * lift + 2) * s;
     ctx.shadowOffsetX = -6 * lift * (dir < 0 ? -1 : 1) * s;
     ctx.shadowOffsetY = 4 * lift * s;
     ctx.fillStyle = PAPER;
+    ctx.beginPath();
+    trace(folded);
     ctx.fill();
     ctx.restore();
-    ctx.clip();
-    // Stretch the page over the whole folded shape, so the slanted crease never
-    // reaches past the picture and shows the white behind it.
-    const x0 = Math.max(0, Math.min(edge, W));
-    drawPage(back, x0, Math.max(W, far - x0));
+
     // Paper curving at the crease: a little darker at the fold, fading out.
-    ctx.fillStyle = shade(T, [T[0] - n[0] * band, T[1] - n[1] * band], 0.22 * lift, 0);
+    ctx.save();
+    ctx.beginPath();
+    trace(folded);
+    ctx.clip();
+    ctx.fillStyle = shade(T, [T[0] - n[0] * band, T[1] - n[1] * band], 0.22 * lift);
     ctx.fillRect(0, 0, 2 * W, H);
     ctx.restore();
   }
 }
 
 /**
- * A closer look at one picture: the largest file in a frame that scrolls. A click or
- * the buttons enlarge it, the mouse drags it around, touch screens scroll and pinch as usual.
+ * A closer look at one picture, in a frame that scrolls. A click or the buttons enlarge
+ * it, the mouse drags it around, touch screens scroll and pinch as usual. It starts with
+ * the file that lies on the pages of the book and fetches a larger one as the size asks for it.
  */
-function initZoom(options: { count: () => number; current: () => number; source: (index: number) => { large: string; small: string; label: string; pages: string; ratio: number }; go: (index: number) => void; onClose: () => void }) {
+function initZoom(options: {
+  count: () => number;
+  current: () => number;
+  source: (index: number) => {
+    /** Files of the picture: [width, address], small to large. */
+    files: [number, string][];
+    /** The one the book shows at the moment, with the width it counts for among those files. */
+    small: [number, string];
+    label: string;
+    /** The page numbers as the counter shows them, and as a sentence. */
+    pages: string;
+    spoken: string;
+    ratio: number;
+    /** One picture across both pages: it is looked at from its middle. */
+    flat: boolean;
+  };
+  go: (index: number) => void;
+  onClose: () => void;
+  signal: AbortSignal;
+}) {
   const LEVELS = [1, 1.5, 2, 3, 4];
   const dialog = document.createElement('dialog');
   dialog.className = 'booklet-zoom';
   dialog.setAttribute('aria-label', 'Pages, enlarged');
   dialog.innerHTML = `
-    <div class="booklet-zoom__pan" tabindex="0"><img alt="" draggable="false" /></div>
+    <div class="booklet-zoom__pan" tabindex="0"><div class="booklet-zoom__sheet"><img alt="" draggable="false" /></div></div>
+    <div class="booklet-zoom__ring"></div>
+    <p class="booklet-zoom__note" role="status"></p>
     <div class="booklet-zoom__bar">
-      <span class="booklet-zoom__count" aria-live="polite"></span>
+      <span class="booklet-zoom__count" aria-hidden="true"></span>
+      <span class="visually-hidden" aria-live="polite"></span>
       <button type="button" data-zoom-step="-1" aria-label="Previous pages">←</button>
       <button type="button" data-zoom-step="1" aria-label="Next pages">→</button>
       <button type="button" data-zoom-by="-1" aria-label="Smaller">−</button>
@@ -247,39 +267,225 @@ function initZoom(options: { count: () => number; current: () => number; source:
   document.body.append(dialog);
 
   const pan = dialog.querySelector<HTMLElement>('.booklet-zoom__pan')!;
-  const image = pan.querySelector('img')!;
+  const sheet = pan.querySelector<HTMLElement>('.booklet-zoom__sheet')!;
+  let image = pan.querySelector('img')!;
+  const note = dialog.querySelector<HTMLElement>('.booklet-zoom__note')!;
   const count = dialog.querySelector<HTMLElement>('.booklet-zoom__count')!;
+  const spoken = count.nextElementSibling as HTMLElement;
   const smaller = dialog.querySelector<HTMLButtonElement>('[data-zoom-by="-1"]')!;
   const larger = dialog.querySelector<HTMLButtonElement>('[data-zoom-by="1"]')!;
   const before = dialog.querySelector<HTMLButtonElement>('[data-zoom-step="-1"]')!;
   const after = dialog.querySelector<HTMLButtonElement>('[data-zoom-step="1"]')!;
   let level = 0;
+  // The buttons are switched off with aria-disabled: a button that is disabled while it
+  // has the focus drops the focus out of the dialog, and the keys with it.
+  const off = (button: HTMLButtonElement, value: boolean) => button.setAttribute('aria-disabled', String(value));
 
-  /** Change the size and keep the point (fx, fy) of the frame, 0 to 1, where it is. */
-  function scale(to: number, fx = 0.5, fy = 0.5) {
+  /** Put the picture back in the middle of the frame, or against its edges. */
+  const centre = () => {
+    sheet.style.paddingTop = '';
+    sheet.style.paddingBottom = '';
+  };
+
+  /**
+   * Change the size and keep the point of the picture that is at (x, y) on the screen
+   * where it is. Without a point, the middle of the frame stays.
+   */
+  function scale(to: number, x?: number, y?: number) {
     const next = Math.max(0, Math.min(LEVELS.length - 1, to));
-    const px = (pan.scrollLeft + pan.clientWidth * fx) / pan.scrollWidth;
-    const py = (pan.scrollTop + pan.clientHeight * fy) / pan.scrollHeight;
+    const frame = pan.getBoundingClientRect();
+    const cx = x ?? frame.left + pan.clientWidth / 2;
+    const cy = y ?? frame.top + pan.clientHeight / 2;
+    const was = image.getBoundingClientRect();
+    const u = (cx - was.left) / (was.width || 1);
+    const v = (cy - was.top) / (was.height || 1);
+    const grows = next > level;
     level = next;
-    image.style.width = `${LEVELS[level]! * 100}%`;
-    pan.scrollLeft = px * pan.scrollWidth - pan.clientWidth * fx;
-    pan.scrollTop = py * pan.scrollHeight - pan.clientHeight * fy;
-    smaller.disabled = level === 0;
-    larger.disabled = level === LEVELS.length - 1;
+    sheet.style.width = `${LEVELS[level]! * 100}%`;
+    centre();
+    let now = image.getBoundingClientRect();
+    if (grows && y !== undefined) {
+      // Enlarged around a click: the clicked point stays under the pointer, also where the
+      // picture would have to leave the middle or its edge for that. The room it needs
+      // above or below is added around it.
+      const top = cy - frame.top - v * now.height;
+      const below = pan.clientHeight - top - now.height;
+      sheet.style.paddingTop = `${Math.max(0, top)}px`;
+      sheet.style.paddingBottom = `${Math.max(0, below)}px`;
+      now = image.getBoundingClientRect();
+    }
+    pan.scrollLeft += now.left + u * now.width - cx;
+    pan.scrollTop += now.top + v * now.height - cy;
+    off(smaller, level === 0);
+    off(larger, level === LEVELS.length - 1);
     pan.classList.toggle('is-largest', level === LEVELS.length - 1);
+    sharpen();
+  }
+
+  let files: [number, string][] = [];
+  let flat = false;
+  let has = 0; // width of the file that is shown; 0 when it did not load
+  let asked = 0; // width of the file that is on its way
+  const picture = (label: string, ratio: string, url: string) => {
+    const img = new Image();
+    img.alt = label;
+    img.draggable = false;
+    img.style.aspectRatio = ratio;
+    img.src = url;
+    return img;
+  };
+
+  // What the note over the lower edge of the picture says. Two files can be on their way:
+  // the one this view starts with, and a larger one.
+  const AGAIN = 'Change the size to try again.';
+  let dueBase = false; // the first file has not answered yet
+  let lateBase = false; // it has been on its way for a while
+  let lostBase = false; // it did not come: there is no picture
+  let lateMore = false; // the same for the larger file
+  let lostMore = false;
+  function report() {
+    // The first file counts before the larger one: without it the sheet is blank. While
+    // it is still on its way nothing is said about the larger one. When both fail, one
+    // sentence is written, not one after the other.
+    const text = lostBase
+      ? `This picture did not load. ${AGAIN}`
+      : lateBase
+        ? 'Loading…'
+        : lostMore && !dueBase
+          ? `The larger picture did not load. ${AGAIN}`
+          : lateMore
+            ? 'Loading…'
+            : '';
+    // Only a change is written: a screen reader says every write.
+    if (note.textContent !== text) note.textContent = text;
+  }
+  /**
+   * Wait for a file: `late` after a moment without it, then `done`, or `lost` when it
+   * failed or has not answered for as long as a turn of the book waits. Returns the way
+   * to stop waiting.
+   */
+  function wait(file: HTMLImageElement, on: { late: () => void; done: () => void; lost: () => void }): () => void {
+    let over = false;
+    const end = (then?: () => void) => {
+      if (over) return;
+      over = true;
+      window.clearTimeout(slow);
+      window.clearTimeout(limit);
+      then?.();
+    };
+    const slow = window.setTimeout(() => !over && on.late(), 400);
+    const limit = window.setTimeout(() => end(on.lost), LOAD_MS);
+    ready(file).then(
+      () => end(on.done),
+      () => end(on.lost),
+    );
+    return () => end();
+  }
+  let dropBase = none;
+  let dropMore = none;
+
+  /** Fetch the file the size on the screen asks for, unless the one that is shown is as large. */
+  function sharpen() {
+    const need = image.getBoundingClientRect().width * density() * 0.9;
+    const [width, url] = files.find(([size]) => size >= need) ?? files[files.length - 1] ?? [0, ''];
+    if (width <= has) {
+      // What is shown is sharp enough at this size. A larger file that is on its way or
+      // that failed is no longer wanted, and neither is a note about it.
+      dropMore();
+      asked = 0;
+      lateMore = lostMore = false;
+      return report();
+    }
+    if (width === asked) return;
+    dropMore();
+    asked = width;
+    lateMore = lostMore = false;
+    // The sheet is blank: this is another try for the picture itself, and the note says
+    // so at once. Left as it was, the same sentence after the next failure would be no
+    // change, and a screen reader would not say it again.
+    if (lostBase) {
+      lostBase = false;
+      lateBase = true;
+    }
+    report();
+    const file = picture(image.alt, image.style.aspectRatio, url);
+    dropMore = wait(file, {
+      late() {
+        lateMore = true;
+        report();
+      },
+      done() {
+        dropBase();
+        image.replaceWith(file);
+        image = file;
+        has = width;
+        asked = 0;
+        dueBase = lateBase = lostBase = lateMore = false;
+        report();
+      },
+      // What is on the screen stays: the file of the book, or a smaller one of this view.
+      // The next change of size asks again. With nothing on the screen there is still no picture.
+      lost() {
+        asked = 0;
+        lateMore = false;
+        if (has) lostMore = true;
+        else {
+          lateBase = false;
+          lostBase = true;
+        }
+        report();
+      },
+    });
   }
 
   function show(index: number) {
     const source = options.source(index);
-    // The file that is on the pages already stands in until the large one has arrived.
-    image.style.aspectRatio = String(source.ratio);
-    image.style.backgroundImage = `url("${source.small}")`;
-    image.src = source.large;
-    image.alt = source.label;
+    files = source.files;
+    flat = source.flat;
+    dropBase();
+    dropMore();
+    asked = 0;
+    lateBase = lostBase = lateMore = lostMore = false;
+    dueBase = true;
+    report();
+    // A new element for every picture: an <img> that is given another file goes on painting
+    // the old one until the new one is complete, under the new page numbers. It starts
+    // with the file that lies on the pages of the book. After a step to other pages that
+    // file may still be on its way: the sheet is blank then, and the note says why.
+    const [width, url] = source.small;
+    const fresh = picture(source.label, String(source.ratio), url);
+    image.replaceWith(fresh);
+    image = fresh;
+    has = width;
+    const arrived = () => {
+      if (image !== fresh) return;
+      has = width;
+      dueBase = lateBase = lostBase = false;
+      report();
+    };
+    dropBase = wait(fresh, {
+      late() {
+        lateBase = true;
+        report();
+      },
+      done: arrived,
+      // No picture: the next change of size asks for the file that size needs.
+      lost() {
+        has = 0;
+        dueBase = lateBase = false;
+        lostBase = true;
+        report();
+      },
+    });
+    // A file that was given up on can still arrive.
+    fresh.addEventListener('load', arrived);
     count.textContent = source.pages;
-    before.disabled = index <= 0;
-    after.disabled = index >= options.count() - 1;
+    spoken.textContent = source.spoken;
+    off(before, index <= 0);
+    off(after, index >= options.count() - 1);
   }
+  /** Where a picture is looked at from: its left edge, or its middle when it is one picture across both pages. */
+  const home = () => pan.scrollTo(flat ? (pan.scrollWidth - pan.clientWidth) / 2 : 0, 0);
 
   dialog.addEventListener('click', (event) => {
     const target = event.target as HTMLElement;
@@ -290,7 +496,9 @@ function initZoom(options: { count: () => number; current: () => number; source:
       if (index < 0 || index >= options.count()) return;
       options.go(index);
       show(index);
-      pan.scrollTo(0, 0);
+      centre();
+      home();
+      sharpen();
     } else if (by) scale(level + Number(by));
     else if (target.closest('[data-zoom-close]')) dialog.close();
   });
@@ -326,11 +534,7 @@ function initZoom(options: { count: () => number; current: () => number; source:
     const box = image.getBoundingClientRect();
     const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
     if (dragged || !inside) return;
-    const frame = pan.getBoundingClientRect();
-    const fx = (event.clientX - frame.left) / frame.width;
-    const fy = (event.clientY - frame.top) / frame.height;
-    if (level === LEVELS.length - 1) scale(0, fx, fy);
-    else scale(level + 1, fx, fy);
+    scale(level === LEVELS.length - 1 ? 0 : level + 1, event.clientX, event.clientY);
   });
   dialog.addEventListener('keydown', (event) => {
     if (event.key === '+' || event.key === '=') scale(level + 1);
@@ -338,29 +542,57 @@ function initZoom(options: { count: () => number; current: () => number; source:
   });
   dialog.addEventListener('close', () => {
     document.documentElement.classList.remove('is-zoomed');
+    dropBase();
+    dropMore();
     options.onClose();
   });
+  // A picture that was moved to follow a click is put back when the frame changes.
+  window.addEventListener(
+    'resize',
+    () => {
+      centre();
+      if (dialog.open) sharpen();
+    },
+    { signal: options.signal },
+  );
 
   return {
-    open(index: number) {
-      show(index);
+    /** `side`: the page that is in view where the book shows one page at a time. */
+    open(index: number, side: View = 'both') {
       document.documentElement.classList.add('is-zoomed');
       dialog.showModal();
+      show(index);
       // Upright screens start with one page across, the others with the whole spread.
       level = 0;
-      image.style.width = '100%';
-      scale(pan.clientHeight > pan.clientWidth ? 2 : 0, 0, 0);
-      pan.scrollTo(0, 0);
+      sheet.style.width = '100%';
+      centre();
+      scale(pan.clientHeight > pan.clientWidth ? 2 : 0);
+      if (side === 'r') pan.scrollTo(pan.scrollWidth, 0);
+      else home();
       pan.focus();
     },
+    close() {
+      if (dialog.open) dialog.close();
+    },
+    isOpen: () => dialog.open,
     destroy() {
       document.documentElement.classList.remove('is-zoomed');
+      dropBase();
+      dropMore();
       dialog.remove();
     },
   };
 }
 
-export function initBooklet(root: HTMLElement): Cleanup {
+/**
+ * `returned`: the reader came back to the page (back, forward, reload) instead of following a link to it.
+ * `showList`: lets the plain list of pages take over (it lives in src/scripts/site.ts, which
+ * also needs it when this file does not arrive).
+ */
+export function initBooklet(
+  root: HTMLElement,
+  { returned = false, showList = (booklet: HTMLElement) => booklet.classList.add('is-fallback') } = {},
+): Cleanup {
   const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector);
   const view = find('[data-booklet-view]');
   const book = find('[data-booklet-book]');
@@ -370,6 +602,7 @@ export function initBooklet(root: HTMLElement): Cleanup {
   const stackR = find('[data-stack="r"]');
   const flip = find<HTMLCanvasElement>('canvas[data-flip]');
   const deep = find('[data-spine-deep]');
+  const spine = find('[data-spine]');
   const status = find('[data-booklet-status]');
   const prev = find<HTMLButtonElement>('[data-booklet-prev]');
   const next = find<HTMLButtonElement>('[data-booklet-next]');
@@ -380,6 +613,17 @@ export function initBooklet(root: HTMLElement): Cleanup {
     return none;
   }
   const leaves = { l: leafL, r: leafR };
+  // The two parts of a sheet that is being turned (see step).
+  const part = () => {
+    const el = document.createElement('div');
+    el.className = 'booklet__turn';
+    el.hidden = true;
+    flip.before(el);
+    return el;
+  };
+  const under = part();
+  const over = part();
+  over.classList.add('booklet__turn--over');
 
   // The list of pictures is the fallback for readers without JavaScript and the data for this script.
   const flat = new Set((root.dataset.flat ?? '').split(',').map(Number));
@@ -392,10 +636,17 @@ export function initBooklet(root: HTMLElement): Cleanup {
     } catch {
       // Left empty, the check below falls back to the plain list.
     }
+    let zoom: [number, string] | null = null;
+    try {
+      zoom = JSON.parse(item.dataset.zoom ?? 'null');
+    } catch {
+      // Without it the closer look uses the files of the book.
+    }
     const single = Number(item.dataset.w) < Number(item.dataset.h);
     sheets.push({
       label: item.querySelector('img')?.alt ?? '',
       srcs: srcs.sort((a, b) => a[0] - b[0]),
+      zoom,
       single,
       flat: !single && flat.has(index + 1),
       first: pages + 1,
@@ -403,8 +654,15 @@ export function initBooklet(root: HTMLElement): Cleanup {
     });
     pages += single ? 1 : 2;
   });
+  /** The plain list of pages takes over. */
+  const giveUp = () => showList(root);
   if (!sheets.length || sheets.some((sheet) => !sheet.srcs.length) || typeof Image.prototype.decode !== 'function') {
-    root.classList.add('is-fallback');
+    giveUp();
+    return none;
+  }
+  // The book is sized with units an older browser does not know (cqw, svh). There it has no size at all.
+  if (!view.offsetWidth || !view.offsetHeight) {
+    giveUp();
     return none;
   }
   const last = sheets.length - 1;
@@ -434,6 +692,9 @@ export function initBooklet(root: HTMLElement): Cleanup {
     return index === 0 ? { l: false, r: true } : { l: true, r: false };
   };
 
+  /** One picture without a gutter: a flat spread, or a cover on its own. */
+  const whole = (index: number) => sheets[index]!.flat || sheets[index]!.single;
+
   /** Every place the reader can be, in reading order. */
   function stops(): Stop[] {
     return sheets.flatMap((sheet, index): Stop[] => {
@@ -454,6 +715,12 @@ export function initBooklet(root: HTMLElement): Cleanup {
     for (const stop of list) if (pageAt(stop) <= wanted) found = stop;
     return found;
   }
+  // The page the reader is on. Two pages side by side count as the left one, unless the
+  // right one was asked for: then it is the one a narrow screen shows again.
+  let kept = 1;
+  const onSheet = (page: number, index: number) =>
+    page >= sheets[index]!.first && page < sheets[index]!.first + (sheets[index]!.single ? 1 : 2);
+  const here = () => (onSheet(kept, pos.sheet) ? kept : pageAt(pos));
   const indexOf = (stop: Stop, list = stops()) => list.findIndex((item) => item.sheet === stop.sheet && item.view === stop.view);
   function neighbour(delta: number): Stop | null {
     const list = stops();
@@ -464,11 +731,40 @@ export function initBooklet(root: HTMLElement): Cleanup {
   // ── pictures ──────────────────────────────────────────────────
   const cache = new Map<string, Promise<Loaded>>();
 
-  /** The smallest file that is still sharp at the size the book has now. */
+  /** The smallest file that is still sharp at the size the book shows the picture in. */
   function pick(sheet: Sheet): string {
-    const spread = book!.offsetWidth * density();
-    const need = (sheet.single ? spread / 2 : spread) * 0.9;
+    // Measured on the frame, which is one page wide on a narrow screen and two pages
+    // elsewhere. The book inside it changes: while a flat spread is open on a narrow
+    // screen it lies at half size, and a file chosen then for the next pages was too small.
+    const page = view!.offsetWidth / (narrow ? 1 : 2);
+    const across = sheet.single || (sheet.flat && narrow) ? page : 2 * page;
+    const need = across * density() * 0.9;
     return (sheet.srcs.find(([width]) => width >= need) ?? sheet.srcs[sheet.srcs.length - 1]!)[1];
+  }
+
+  /** A picture, or why there is none: it failed, or it has not answered for too long. */
+  async function fetched(index: number, leave?: Promise<'left'>): Promise<Loaded | 'left' | 'late' | 'failed'> {
+    let limit = 0;
+    try {
+      const got = await Promise.race([
+        load(index),
+        new Promise<'late'>((resolve) => {
+          limit = window.setTimeout(() => resolve('late'), LOAD_MS);
+          timers.add(limit);
+        }),
+        ...(leave ? [leave] : []),
+      ]);
+      // A picture that never answered is asked for again at the next try.
+      if (got === 'late') {
+        for (const key of [...cache.keys()]) if (key.startsWith(`${index} `)) cache.delete(key);
+      }
+      return got;
+    } catch {
+      return 'failed';
+    } finally {
+      window.clearTimeout(limit);
+      timers.delete(limit);
+    }
   }
 
   function load(index: number): Promise<Loaded> {
@@ -511,30 +807,58 @@ export function initBooklet(root: HTMLElement): Cleanup {
     leaf.hidden = !img;
     if (img && leaf.firstElementChild !== img) leaf.replaceChildren(img);
   }
+  // The picture that lies on the leaves, and its file.
+  let lying = { sheet: -1, url: '' };
   function place(index: number, loaded: Loaded) {
     const on = sides(index);
     setLeaf('l', on.l ? loaded : null);
     setLeaf('r', on.r ? loaded : null);
+    // One flat picture lies on the left leaf alone, across both pages (see the style sheet).
+    book!.classList.toggle('is-one', sheets[index]!.flat);
+    lying = { sheet: index, url: loaded.url };
+    // The book is out of sight until a picture lies on it: the first one, or the one of
+    // a turn that was faster.
+    root.classList.add('is-ready');
   }
-  function pageOf(loaded: Loaded, index: number, side: Side): Page | null {
-    const img = loaded[side];
-    if (!img) return null;
-    const single = sheets[index]!.single;
-    const sw = single ? img.naturalWidth : img.naturalWidth / 2;
-    return { img, sx: single || side === 'l' ? 0 : sw, sw, sh: img.naturalHeight };
-  }
-
   // ── what surrounds the pages ──────────────────────────────────
+  // "Loading" and "did not load". The element is always there and only its words change,
+  // so that a screen reader says them.
   function tell(message: string) {
     status!.textContent = message;
-    status!.hidden = !message;
+  }
+
+  /** What a click or a tap at x does: on the first page it opens the book, on the last it goes back, else the half of the frame decides. */
+  function aim(x: number): 1 | -1 {
+    const list = stops();
+    const at = indexOf(pos, list);
+    if (at <= 0) return 1;
+    if (at === list.length - 1) return -1;
+    const box = view!.getBoundingClientRect();
+    return x > box.left + box.width / 2 ? 1 : -1;
+  }
+  // With a mouse, a label at the pointer says what a click will do (the chip of
+  // src/scripts/site.ts shows data-cursor). Side by side, each page has its own. Where one
+  // page fills the frame, the half of it under the pointer decides, as for the click.
+  let mouseX = -1; // where the mouse is over the book
+  function labels() {
+    const list = stops();
+    const at = indexOf(pos, list);
+    const first = at <= 0;
+    const end = at === list.length - 1;
+    if (narrow && mouseX >= 0) {
+      leafL!.dataset.cursor = leafR!.dataset.cursor = aim(mouseX) < 0 ? '← Back' : first ? 'Open →' : 'Next →';
+    } else {
+      leafL!.dataset.cursor = first ? 'Open →' : '← Back';
+      leafR!.dataset.cursor = end ? '← Back' : 'Next →';
+    }
   }
 
   /**
    * The position of the book, the buttons and the counter follow a turn at once.
    * The page edges are only brought up to date once the sheet has landed.
+   * `speak`: off while there is no picture yet (see the start).
    */
-  function chrome({ stacks = true } = {}) {
+  function chrome({ stacks = true, speak = true } = {}) {
     const sheet = sheets[pos.sheet]!;
     const on = sides(pos.sheet);
     if (stacks) {
@@ -547,7 +871,7 @@ export function initBooklet(root: HTMLElement): Cleanup {
     // A closed book sits in the middle on its one page.
     book!.classList.toggle('is-closed-front', !on.l);
     book!.classList.toggle('is-closed-back', !on.r);
-    book!.classList.toggle('is-flat', sheet.flat || sheet.single);
+    book!.classList.toggle('is-flat', whole(pos.sheet));
     book!.dataset.view = pos.view;
 
     const list = stops();
@@ -556,18 +880,30 @@ export function initBooklet(root: HTMLElement): Cleanup {
     const end = at === list.length - 1;
     prev!.setAttribute('aria-disabled', String(first));
     next!.setAttribute('aria-disabled', String(end));
-    leafL!.dataset.cursor = first ? 'Open →' : '← Back';
-    leafR!.dataset.cursor = end ? '← Back' : 'Next →';
+    labels();
 
     const page = pageAt(pos);
     const pair = pos.view === 'both' && !sheet.single;
     count!.textContent = `${pad(page)}${pair ? `–${pad(page + 1)}` : ''} / ${pad(pages)}`;
-    say!.textContent = `${pair ? `Pages ${page} and ${page + 1}` : `Page ${page}`} of ${pages}. ${sheet.label}`;
+    // The description is of the whole picture. Where one page of two is in view, that is
+    // said, and the description is not repeated for the page beside it.
+    // A turn comes through here when the sheet lifts and when it lands: said once.
+    const stop = `${pos.sheet} ${pos.view}`;
+    if (!speak || stop === said) return;
+    const half = pos.view !== 'both' && !sheet.single;
+    const where = `${pair ? `Pages ${page} and ${page + 1}` : `Page ${page}`} of ${pages}`;
+    const side = half ? `, the ${pos.view === 'l' ? 'left' : 'right'} page of two` : '';
+    say!.textContent = `${where}${side}.${half && told === pos.sheet ? '' : ` ${sheet.label}`}`;
+    said = stop;
+    told = pos.sheet;
   }
+  let said = ''; // the stop the sentence was written for
+  let told = -1; // the picture that was described last
 
   /** Keep the place: in the address, so it can be passed on, and for coming back in the same visit. */
   function remember() {
-    const page = pageAt(pos);
+    if (pos.view !== 'both' || !onSheet(kept, pos.sheet)) kept = pageAt(pos);
+    const page = here();
     try {
       history.replaceState(history.state, '', `#page-${page}`);
       sessionStorage.setItem(store, String(page));
@@ -585,6 +921,8 @@ export function initBooklet(root: HTMLElement): Cleanup {
       const ms = calm.matches ? 0 : PAN_MS * speed;
       root.style.setProperty('--turn', `${ms}ms`);
       pos = to;
+      // "Did not load" was about another page. This one is there.
+      tell('');
       chrome();
       remember();
       await pause(ms);
@@ -594,19 +932,25 @@ export function initBooklet(root: HTMLElement): Cleanup {
     const dir = to.sheet > from.sheet ? 1 : -1;
     const slow = window.setTimeout(() => tell('Loading…'), 250);
     timers.add(slow);
-    let cur: Loaded;
-    let nxt: Loaded;
-    try {
-      [cur, nxt] = await Promise.all([load(from.sheet), load(to.sheet)]);
-    } catch {
-      queue.length = 0;
-      if (!dead) tell('This page did not load. Try again, or open the PDF.');
-      return;
-    } finally {
-      window.clearTimeout(slow);
-      timers.delete(slow);
-    }
+    // The wait for the picture ends when it is there, when it has failed, when the
+    // reader asks for something else (letGo), or when it has taken too long.
+    const got = await fetched(
+      to.sheet,
+      new Promise<'left'>((resolve) => {
+        letGo = () => resolve('left');
+      }),
+    );
+    letGo = null;
+    window.clearTimeout(slow);
+    timers.delete(slow);
     if (dead) return;
+    if (got === 'left') return tell('');
+    if (got === 'late' || got === 'failed') {
+      queue.length = 0;
+      tell(FAILED);
+      return;
+    }
+    const nxt = got;
     tell('');
 
     if (calm.matches) {
@@ -622,33 +966,63 @@ export function initBooklet(root: HTMLElement): Cleanup {
     // Forwards the right leaf turns over to the left, backwards the left one to the right.
     const turning: Side = dir > 0 ? 'r' : 'l';
     const other: Side = dir > 0 ? 'l' : 'r';
-    const a = sides(from.sheet);
     const b = sides(to.sheet);
-    const front = a[turning] ? pageOf(cur, from.sheet, turning) : null;
-    const back = b[other] ? pageOf(nxt, to.sheet, other) : null;
 
-    const W = book!.offsetWidth / 2;
-    const H = book!.offsetHeight;
-    // The moving sheet does not need every pixel of a large screen.
-    const s = Math.max(1, Math.min(density(), 2600 / (2 * W)));
+    // The shadows do not need every pixel of the screen.
+    const box = view!.getBoundingClientRect();
+    const W = box.width / (isNarrow() ? 1 : 2);
+    const H = box.height;
+    const s = Math.min(window.devicePixelRatio || 1, 2, CANVAS / (2 * W));
     flip!.width = Math.round(2 * W * s);
     flip!.height = Math.round(H * s);
     const ctx = flip!.getContext('2d');
-    if (!ctx) {
+    if (!ctx || W <= 0 || H <= 0) {
       pos = to;
       place(to.sheet, nxt);
       chrome();
       remember();
       return;
     }
-    ctx.imageSmoothingQuality = 'high';
-    drawFold(ctx, dir, 0, front, back, W, H);
+
+    // The open pages stay as they are until the sheet has covered them. Over them lie
+    // the page of the next spread that comes to light where the sheet has left, and the
+    // page on the back of the sheet, as far as it has folded over. Either can be missing:
+    // the back of a cover is blank paper, and where the book closes, nothing lies under
+    // the sheet. There the page that turns is cut away itself.
+    const below = b[turning] ? nxt[turning] : null;
+    const back = b[other] ? nxt[other] : null;
+    const leaf = leaves[turning];
+    under.replaceChildren(...(below ? [below] : []));
+    over.replaceChildren(...(back ? [back] : []));
+    under.style.left = turning === 'l' ? '0' : '50%';
+    const percent = (value: number) => `${(value * 100).toFixed(4)}%`;
+    const draw = (t: number) => {
+      const fold = foldAt(t, W, H);
+      // The fold is worked out for a turn forwards. Backwards it is mirrored.
+      const real = (x: number) => (dir > 0 ? x : 2 * W - x);
+      const cut = (poly: Point[], left: number, width: number) =>
+        poly.length > 2
+          ? `polygon(${poly.map((p) => `${percent((real(p[0]) - left) / width)} ${percent(p[1] / H)}`).join(',')})`
+          : 'polygon(0 0)';
+      const edge = turning === 'l' ? 0 : W;
+      if (below) under.style.clipPath = cut(fold.past, edge, W);
+      else leaf.style.clipPath = cut(fold.kept, edge, W);
+      const left = dir > 0 ? fold.x : 2 * W - fold.x - fold.w;
+      over.style.left = percent(left / (2 * W));
+      over.style.width = percent(fold.w / (2 * W));
+      over.style.clipPath = cut(fold.folded, left, fold.w);
+      drawShade(ctx, dir, fold, W, H);
+    };
+    draw(0);
+    under.hidden = !below;
+    over.hidden = false;
     flip!.hidden = false;
 
-    // Underneath the moving sheet lies the page of the spread we are turning to.
-    // The other side keeps the current page until the sheet has landed on it.
-    setLeaf(turning, b[turning] ? nxt : null);
-    setLeaf(other, a[other] ? cur : null);
+    // The shadow in the gutter belongs to two pages side by side. Where a turn starts or
+    // ends on one flat picture, it comes or goes with the sheet.
+    const shade0 = whole(from.sheet) ? 0 : 1;
+    const shade1 = whole(to.sheet) ? 0 : 1;
+    if (spine) spine.style.opacity = String(shade0);
 
     const duration = FLIP_MS * speed;
     root.style.setProperty('--turn', `${duration}ms`);
@@ -661,8 +1035,9 @@ export function initBooklet(root: HTMLElement): Cleanup {
       const tick = (now: number) => {
         if (dead) return resolve();
         const t = clamp01((now - t0) / duration);
-        drawFold(ctx, dir, t, front, back, W, H);
+        draw(t);
         deep!.style.opacity = (0.8 * Math.sin(Math.PI * t)).toFixed(3);
+        if (spine) spine.style.opacity = (shade0 + (shade1 - shade0) * t).toFixed(3);
         if (t < 1) frame = requestAnimationFrame(tick);
         else resolve();
       };
@@ -671,8 +1046,13 @@ export function initBooklet(root: HTMLElement): Cleanup {
     if (dead) return;
 
     deep!.style.opacity = '0';
+    if (spine) spine.style.opacity = '';
     place(to.sheet, nxt);
+    leaf.style.clipPath = '';
     chrome();
+    under.hidden = over.hidden = true;
+    under.replaceChildren();
+    over.replaceChildren();
     flip!.hidden = true;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, flip!.width, flip!.height);
@@ -680,33 +1060,225 @@ export function initBooklet(root: HTMLElement): Cleanup {
   }
 
   // Clicks are queued: several taps turn several pages, one after another.
-  const queue: Array<() => Stop | null> = [];
+  interface Ask {
+    /** One page on or back; 0 for a jump to a page. */
+    delta: number;
+    target: () => Stop | null;
+  }
+  const queue: Ask[] = [];
   let busy = false;
   let stale = false;
-  function ask(target: () => Stop | null) {
-    queue.push(target);
+  let wantZoom = false;
+  let running = 0; // direction of the turn that is on its way
+  let letGo: (() => void) | null = null; // ends the wait of that turn for its pictures
+  function ask(item: Ask) {
+    queue.push(item);
     if (!busy) void run();
   }
   async function run() {
     busy = true;
     while (queue.length && !dead) {
-      const target = queue.shift()!();
-      if (!target) {
-        queue.length = 0;
-        break;
-      }
-      await step(target, queue.length ? HURRY : 1);
+      const item = queue.shift()!;
+      const target = item.target();
+      running = item.delta;
+      if (target) await step(target, queue.length ? HURRY : 1);
+      // A jump is over when it has arrived, failed or made way, not when the turns after
+      // it are done. From here on its page can be asked for again.
+      if (!item.delta && !queue.some((waiting) => !waiting.delta)) bound = 0;
     }
+    running = 0;
+    bound = 0;
     busy = false;
-    if (stale && !dead) settle();
+    if (dead) return;
+    // The book rests. A jump that the address asked for (#page-N typed, or a plain link)
+    // may not have happened: its picture failed, or it made way for the closer look. The
+    // address then still names that page. It goes back to the open pages, and the same
+    // address can be asked for again. An address that has changed since is left alone:
+    // the book has not heard of it yet.
+    if (named && named === fromHash() && named !== here()) remember();
+    named = 0;
+    if (stale) settle();
+    if (wantZoom) {
+      wantZoom = false;
+      zoom.open(pos.sheet, pos.view);
+    }
   }
-  const turn = (delta: number) => ask(() => neighbour(delta));
-  const goTo = (page: number) => ask(() => stopForPage(page));
+  // On a phone the heading takes the top of the first screen, and the lower edge of the page
+  // and the buttons lie below the window. A turn brings the book into place when part of it
+  // is out of sight: below the window, or under the header after a tap on the buttons.
+  // On a low screen the buttons are below the window on purpose: there the page alone
+  // counts, and a tap on the buttons must not move them away.
+  const low = matchMedia('(max-height: 34rem)');
+  const length = (value: string) => parseFloat(value) || 0;
+  /** Where the top of the book comes to rest under the header. */
+  const rest = () =>
+    length(getComputedStyle(document.documentElement).scrollPaddingTop) + length(getComputedStyle(root).scrollMarginTop);
+  function bring() {
+    const box = root.getBoundingClientRect();
+    const fits = !low.matches && box.height <= window.innerHeight - rest() + 1;
+    const below = (low.matches ? view!.getBoundingClientRect() : box).bottom > window.innerHeight + 1;
+    const above = fits && box.top < rest() - 2;
+    if (!below && !above) return;
+    toBook(glide());
+  }
+  const glide = (): ScrollBehavior => (calm.matches ? 'auto' : 'smooth');
+  /**
+   * Move the window to the book: after a link to a page, a row of the contents, a change
+   * of the address, and for a turn while part of the book is out of sight.
+   */
+  let own = 0; // until when a scroll of the window is this one, not the reader's (see the taps)
+  function toBook(behavior: ScrollBehavior) {
+    own = performance.now() + 1000;
+    // Where the heading, the book and its buttons fit on the screen together, the window
+    // goes to the top of the page. Under the header the book would cover the heading for nothing.
+    const foot = root.getBoundingClientRect().bottom + window.scrollY;
+    if (foot <= window.innerHeight) window.scrollTo({ top: 0, behavior });
+    else root.scrollIntoView({ behavior, block: 'start' });
+  }
+  window.addEventListener('scrollend', () => (own = 0), { signal });
+  /**
+   * After a link to a page the focus goes to the book, without moving the window. Left on
+   * the link, it is out of sight further down, and the next Tab would scroll the book away.
+   */
+  let parked = false; // the focus was put on the book and the reader has not moved it since
+  function focusBook() {
+    root.tabIndex = -1;
+    root.focus({ preventScroll: true });
+    parked = true;
+  }
+  for (const type of ['keydown', 'pointerdown']) {
+    document.addEventListener(type, () => (parked = false), { signal, capture: true });
+  }
+  root.addEventListener(
+    'blur',
+    (event) => {
+      // The window lost the focus, not the book.
+      if (document.activeElement === root) return;
+      // A browser that follows #page-N itself finds it in the hidden list and takes the
+      // focus off the page, sometimes after this script has put it on the book. The next
+      // Tab would then start below the book, so the focus goes back.
+      if (parked && !event.relatedTarget) {
+        window.setTimeout(() => {
+          if (!dead && parked && (!document.activeElement || document.activeElement === document.body)) focusBook();
+        });
+        return;
+      }
+      // The book is not a stop for the keyboard otherwise.
+      root.removeAttribute('tabindex');
+    },
+    { signal },
+  );
+
+  // The page keeps room above the book for its heading, so that heading, book and buttons
+  // fit on one screen (--lead). It can only guess the height: a heading that wraps
+  // further than it counted on is higher. So the real distance is measured and takes
+  // the place of the guess.
+  let putBack = returned; // the window was put where it had been, before the first measurement
+  function measureLead() {
+    const first = putBack;
+    putBack = false;
+    // No room is kept where the page sets none (one page at a time).
+    if (!getComputedStyle(root).getPropertyValue('--lead').trim()) {
+      root.style.removeProperty('--lead-measured');
+      return;
+    }
+    const y = window.scrollY;
+    const top = root.getBoundingClientRect().top + y;
+    root.style.setProperty('--lead-measured', `${Math.max(0, top - rest()).toFixed(1)}px`);
+    // After Back, Forward or a reload the window was put back in the layout of the guess,
+    // to a place that was noted in the measured one. If the book now changes its height
+    // and the reader was below it, the browser moves the window by the difference, to
+    // hold on to what is in view. The place it was put back to is the right one.
+    if (!first) return;
+    void root.offsetHeight; // laid out now, so that the move has happened
+    if (window.scrollY !== y) window.scrollTo({ top: y, behavior: 'instant' });
+  }
+  const leadWatch = new ResizeObserver(measureLead);
+  if (root.previousElementSibling) leadWatch.observe(root.previousElementSibling);
+  // The heading keeps its size when only the height of the window changes, but the page may start or stop keeping room.
+  window.addEventListener('resize', measureLead, { signal });
+
+  /** `held`: from a key that is kept down. It turns one page at a time and stops when it is let go. */
+  let turnedAt = -1e9;
+  function turn(delta: number, held = false) {
+    // A key that is kept down waits for the turn that is running. Where turns are not
+    // animated nothing is running, so it also keeps the pace of an animated turn:
+    // otherwise the book is at its back cover within a second.
+    const now = performance.now();
+    if (held && (busy || now - turnedAt < FLIP_MS)) return;
+    turnedAt = now;
+    bring();
+    // A turn the other way takes back one that is still waiting, instead of playing both.
+    if (queue[queue.length - 1]?.delta === -delta) {
+      queue.pop();
+      return;
+    }
+    // The same for the turn that is on its way, as long as it only waits for its picture.
+    if (!queue.length && letGo && running === -delta) return letGo();
+    // A jump that only waits for its picture makes way: the press counts from the pages that are open.
+    if (!queue.length && letGo && running === 0) letGo();
+    if (queue.length < WAITING) ask({ delta, target: () => neighbour(delta) });
+  }
+  function goTo(page: number) {
+    // A jump replaces the turns that have not started, and one that waits for its picture.
+    queue.length = 0;
+    letGo?.();
+    bound = page;
+    ask({
+      delta: 0,
+      target() {
+        kept = Math.max(1, Math.min(pages, Math.round(page) || 1));
+        return stopForPage(kept);
+      },
+    });
+  }
+  let bound = 0; // the page a jump is on its way to
+  let named = 0; // the page the address asked for, until the book rests
 
   /** Without a turn: put the book on a picture as it is. */
   async function show(index: number) {
     const loaded = await load(index);
     if (!dead && pos.sheet === index) place(index, loaded);
+  }
+
+  /**
+   * The closer look has moved the book to other pages. Their picture is put on the leaves
+   * without a turn, and the wait for it is told like the wait of a turn. `closed`: the
+   * reader is back at the book. If the picture does not come then, the book returns to
+   * the pages that lie there and says so, as after a turn that failed; while the closer
+   * look is open, that view reports it.
+   */
+  let cameFrom = 0; // the page the reader was on when the closer look left the picture that lies on the leaves
+  let following = 0;
+  async function follow(closed: boolean) {
+    const index = pos.sheet;
+    const mine = ++following;
+    // Any message was about other pages.
+    tell('');
+    if (lying.sheet === index) return;
+    const slow = window.setTimeout(() => tell('Loading…'), 250);
+    timers.add(slow);
+    const got = await fetched(index);
+    window.clearTimeout(slow);
+    timers.delete(slow);
+    // A newer step of the closer look, or a turn, has taken over.
+    if (dead || mine !== following || busy || pos.sheet !== index) return;
+    if (got === 'late' || got === 'failed' || got === 'left') {
+      tell('');
+      if (!closed) return;
+      if (lying.sheet >= 0) {
+        // Back to the page the reader was on, which on a narrow screen can be the right one of two.
+        kept = onSheet(cameFrom, lying.sheet) ? cameFrom : sheets[lying.sheet]!.first;
+        pos = stopForPage(kept);
+        chrome();
+        remember();
+      }
+      return tell(FAILED);
+    }
+    place(index, got);
+    tell('');
+    preload(index + 1);
+    preload(index - 1);
   }
 
   // ── size ──────────────────────────────────────────────────────
@@ -722,7 +1294,7 @@ export function initBooklet(root: HTMLElement): Cleanup {
     narrow = isNarrow();
     if (was !== narrow) {
       root.style.setProperty('--turn', '0ms');
-      pos = stopForPage(pageAt(pos));
+      pos = stopForPage(here());
       chrome();
     }
     // A larger book may need a larger file.
@@ -739,27 +1311,61 @@ export function initBooklet(root: HTMLElement): Cleanup {
   );
 
   // ── controls ──────────────────────────────────────────────────
-  prev.addEventListener('click', () => turn(-1), { signal });
-  next.addEventListener('click', () => turn(1), { signal });
+  for (const [button, delta] of [
+    [prev, -1],
+    [next, 1],
+  ] as const) {
+    button.addEventListener('click', () => turn(delta), { signal });
+    // Enter kept down would click the button thirty times a second.
+    button.addEventListener(
+      'keydown',
+      (event) => {
+        if (!event.repeat || event.key !== 'Enter') return;
+        event.preventDefault();
+        turn(delta, true);
+      },
+      { signal },
+    );
+  }
 
   // A tap on a page turns it. On touch screens a swipe does too.
-  function tap(x: number) {
-    const list = stops();
-    const at = indexOf(pos, list);
-    const box = view!.getBoundingClientRect();
-    // On the first page every tap opens the book, on the last one every tap goes back.
-    if (at <= 0) turn(1);
-    else if (at === list.length - 1) turn(-1);
-    else turn(x > box.left + box.width / 2 ? 1 : -1);
-  }
+  const tap = (x: number) => turn(aim(x));
+  view.addEventListener(
+    'pointermove',
+    (event) => {
+      if (event.pointerType !== 'mouse') return;
+      mouseX = event.clientX;
+      // Before the chip reads the label: its listener is on the document, further up.
+      if (narrow) labels();
+    },
+    { signal },
+  );
+  view.addEventListener('pointerleave', () => (mouseX = -1), { signal });
   // Fingers and pens are read from the pointer itself: after a swipe some browsers
   // leave out the click of the next tap. The click that may follow is then skipped.
   let down: { x: number; y: number; at: number } | null = null;
   let touched = -1e9;
+  let scrolled = -1e9;
+  window.addEventListener(
+    'scroll',
+    (event) => {
+      // Not while the window is on its way to the book: a second tap during that scroll is a tap.
+      if (event.timeStamp > own) scrolled = event.timeStamp;
+    },
+    { passive: true, signal },
+  );
+  // While the page is pinched larger, a drag over the book has to move the page, sideways too.
+  const pinched = () => (window.visualViewport?.scale ?? 1) > 1.02;
+  const onPinch = () => root.classList.toggle('is-pinched', pinched());
+  window.visualViewport?.addEventListener('resize', onPinch, { signal });
+  onPinch();
   view.addEventListener(
     'pointerdown',
     (event) => {
-      down = event.pointerType === 'mouse' ? null : { x: event.clientX, y: event.clientY, at: event.timeStamp };
+      // Not the start of a tap or a swipe: a second finger, a touch that only stops the page
+      // from scrolling on (the browser sends no click for it either), and anything on a pinched page.
+      const plain = event.pointerType !== 'mouse' && event.isPrimary && !pinched() && event.timeStamp - scrolled > 150;
+      down = plain ? { x: event.clientX, y: event.clientY, at: event.timeStamp } : null;
     },
     { signal },
   );
@@ -803,32 +1409,46 @@ export function initBooklet(root: HTMLElement): Cleanup {
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       event.preventDefault();
-      turn(event.key === 'ArrowRight' ? 1 : -1);
+      turn(event.key === 'ArrowRight' ? 1 : -1, event.repeat);
     },
     { signal },
   );
 
-  // Links to a page, like the list of projects under the book.
+  // Links to a page, like the list of projects under the book. They are taken before the
+  // router sees them: it would add a step to the history for every link, and turning a
+  // page does not add one.
   const fromHash = () => Number(/^#page-(\d+)$/.exec(location.hash)?.[1]) || 0;
   document.addEventListener(
     'click',
     (event) => {
       const link = (event.target as Element | null)?.closest<HTMLElement>('[data-booklet-goto]');
-      if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       goTo(Number(link.dataset.bookletGoto));
-      root.scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth', block: 'start' });
+      toBook(glide());
+      focusBook();
     },
-    { signal },
+    { signal, capture: true },
   );
-  window.addEventListener(
-    'hashchange',
-    () => {
-      const page = fromHash();
-      if (page && page !== pageAt(pos)) goTo(page);
-    },
-    { signal },
-  );
+  // The address was given another page: by hand, by going back or forward, or by a plain
+  // link somewhere on the page.
+  const onAddress = () => {
+    const page = fromHash();
+    if (!page) return;
+    if (page !== here() && page !== bound) {
+      zoom.close();
+      named = page;
+      goTo(page);
+      toBook(glide());
+    }
+    // Also when the book is on its way already: a new address makes the browser take the
+    // focus off the page, and in Chromium that happens between popstate and hashchange.
+    if (!zoom.isOpen()) focusBook();
+  };
+  window.addEventListener('hashchange', onAddress, { signal });
+  // The router takes a click on a plain link to #page-N and changes the address itself.
+  // Then the browser sends no hashchange, only popstate.
+  window.addEventListener('popstate', onAddress, { signal });
 
   // ── a closer look ─────────────────────────────────────────────
   const zoom = initZoom({
@@ -836,76 +1456,134 @@ export function initBooklet(root: HTMLElement): Cleanup {
     current: () => pos.sheet,
     source(index) {
       const sheet = sheets[index]!;
+      const two = !sheet.single;
+      // It starts with the file that lies on the pages, which is there already.
+      const file = lying.sheet === index ? lying.url : pick(sheet);
+      const width = sheet.srcs.find(([, url]) => url === file)?.[0] ?? 0;
+      const where = `${two ? `Pages ${sheet.first} and ${sheet.first + 1}` : `Page ${sheet.first}`} of ${pages}`;
+      const jpeg = sheet.zoom;
       return {
-        large: sheet.srcs[sheet.srcs.length - 1]![1],
-        small: pick(sheet),
+        // The JPEG takes the place of the WebP of its size. Where the book itself shows
+        // that WebP (a very large screen), it counts as a little smaller, so that the
+        // JPEG is still asked for.
+        files: jpeg ? [...sheet.srcs.filter(([size]) => size < jpeg[0]), jpeg] : sheet.srcs,
+        small: [jpeg && width >= jpeg[0] ? jpeg[0] - 1 : width, file],
         label: sheet.label,
-        pages: `${pad(sheet.first)}${sheet.single ? '' : `–${pad(sheet.first + 1)}`} / ${pad(pages)}`,
+        pages: `${pad(sheet.first)}${two ? `–${pad(sheet.first + 1)}` : ''} / ${pad(pages)}`,
+        // The book behind the dialog cannot be heard, so the description is said here.
+        spoken: `${where}. ${sheet.label}`,
         ratio: sheet.ratio,
+        flat: sheet.flat,
       };
     },
     go(index) {
       // The book follows without a turn, so it is on the same pages when the view closes.
       queue.length = 0;
       root.style.setProperty('--turn', '0ms');
+      if (pos.sheet === lying.sheet) cameFrom = here();
       pos = stopForPage(sheets[index]!.first);
       chrome();
       remember();
-      show(index).catch(() => {});
+      void follow(false);
     },
-    onClose: () => zoomButton?.focus(),
+    onClose() {
+      zoomButton?.focus();
+      // The pages can be behind: their picture was slow, or it failed. One more try.
+      if (lying.sheet !== pos.sheet) void follow(true);
+    },
+    signal,
   });
   zoomButton?.addEventListener(
     'click',
     () => {
-      if (!busy) zoom.open(pos.sheet);
+      // During a turn the request waits until the page has landed. Turns that have not
+      // started, or that wait for a picture, make way.
+      if (busy) {
+        wantZoom = true;
+        queue.length = 0;
+        letGo?.();
+      } else {
+        // "Did not load" was about a turn. The reader has moved on.
+        tell('');
+        zoom.open(pos.sheet, pos.view);
+      }
     },
     { signal },
   );
 
   // ── start ─────────────────────────────────────────────────────
   narrow = isNarrow();
-  let start = fromHash();
-  const linked = start > 0;
-  if (!start) {
+  let left = 0; // the page the reader was on earlier in this visit
+  try {
+    left = Number(sessionStorage.getItem(store)) || 0;
+  } catch {
+    // No storage, no memory of the place.
+  }
+  const asked = fromHash();
+  // A link to a page brings the book into view. Coming back does not: then the browser
+  // puts the window where it was.
+  const linked = asked > 0 && !returned;
+  kept = Math.max(1, Math.min(pages, Math.round(asked || left) || 1));
+  pos = stopForPage(kept);
+  // A page that was asked for in the address is the reader's place as well, turned or not.
+  if (asked > 0) {
     try {
-      start = Number(sessionStorage.getItem(store)) || 1;
+      sessionStorage.setItem(store, String(kept));
     } catch {
-      start = 1;
+      // No storage, no memory of the place.
     }
   }
-  pos = stopForPage(start);
   root.style.setProperty('--turn', '0ms');
-  chrome();
-  const slowStart = window.setTimeout(() => tell('Loading…'), 250);
+  measureLead();
+  // The sentence for screen readers waits for the picture. Said now, "Loading…" would
+  // come after it on a slow line and be the last thing heard.
+  chrome({ speak: false });
+  const first = pos.sheet;
+  const slowStart = window.setTimeout(() => {
+    if (!busy && lying.sheet < 0) tell('Loading…');
+  }, 250);
   timers.add(slowStart);
-  load(pos.sheet)
-    .then((loaded) => {
-      if (dead) return;
-      place(pos.sheet, loaded);
-      root.classList.add('is-ready');
+  void fetched(first).then((got) => {
+    window.clearTimeout(slowStart);
+    timers.delete(slowStart);
+    if (dead) return;
+    if (got === 'late' || got === 'failed' || got === 'left') {
+      // Without a first picture there is no book: the plain list takes over, and this
+      // script lets go of the links and keys it was holding. Unless a turn has put a
+      // picture on the pages in the meantime.
+      if (lying.sheet >= 0) return;
       tell('');
-      preload(pos.sheet + 1);
-      preload(pos.sheet - 1);
-    })
-    .catch(() => {
-      // Without the first picture there is no book. The plain list takes over.
-      if (!dead) root.classList.add('is-fallback');
-    })
-    .finally(() => {
-      window.clearTimeout(slowStart);
-      timers.delete(slowStart);
-    });
-  if (linked) root.scrollIntoView({ behavior: 'instant', block: 'start' });
+      end();
+      giveUp();
+      return;
+    }
+    // The reader may have gone on while it was on its way. Then it does not belong on
+    // the pages that are open now.
+    if (pos.sheet === first && lying.sheet !== first) {
+      place(first, got);
+      chrome();
+    }
+    if (!busy && status.textContent === 'Loading…') tell('');
+    preload(pos.sheet + 1);
+    preload(pos.sheet - 1);
+  });
+  if (linked) {
+    toBook('instant');
+    // The keyboard starts at the book as well, not at the top of the page or below the book.
+    focusBook();
+  }
 
-  return () => {
+  const end = () => {
+    if (dead) return;
     dead = true;
     control.abort();
     seen.disconnect();
+    leadWatch.disconnect();
     cancelAnimationFrame(frame);
     window.clearTimeout(resizeTimer);
     timers.forEach((timer) => window.clearTimeout(timer));
     queue.length = 0;
     zoom.destroy();
   };
+  return end;
 }

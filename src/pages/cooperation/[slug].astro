@@ -8,6 +8,7 @@ import Pager from '../../components/Pager.astro';
 import home from '../../data/home.json';
 import Base from '../../layouts/Base.astro';
 import { withBase } from '../../lib/paths';
+import { sized, steps } from '../../lib/pictures';
 import { chapters } from '../../lib/portfolio';
 
 export async function getStaticPaths() {
@@ -32,6 +33,11 @@ interface Props {
 
 const { entry, prev, next } = Astro.props;
 const cover = entry.data.cover!;
+const widths = steps(cover, [640, 960, 1280, 1920]);
+const widest = sized(cover, widths.at(-1)!);
+// The width the browser is told before it has the styles: no taller than the window under
+// the header (4.25rem, --header), no wider than the file. An upright cover is far narrower than the window.
+const slot = `min(100vw, calc((100vh - 4.25rem) * ${(cover.width / cover.height).toFixed(3)}), ${widest.width}px)`;
 const studio = home.collaboration[1];
 const host = new URL(entry.data.url).hostname.replace(/^www\./, '');
 const link = (project: CollectionEntry<'collab'>) => ({ href: `/cooperation/${project.id}/`, title: project.data.title });
@@ -65,9 +71,12 @@ const chapter = chapters.find((item) => item.collab === entry.id);
       <Image
         src={cover}
         alt=""
-        widths={[640, 960, 1280, 1920].filter((w) => w <= cover.width)}
-        sizes="100vw"
+        width={widest.width}
+        height={widest.height}
+        widths={widths}
+        sizes={slot}
         loading="eager"
+        style={`max-width:${widest.width}px`}
       />
     </div>
   </article>
@@ -106,9 +115,11 @@ const chapter = chapters.find((item) => item.collab === entry.id);
     background: var(--ink);
   }
 
+  /* No wider than its file (max-width on the picture itself): past that it stands in the middle of the black. */
   .cover :global(img) {
     width: 100%;
     max-height: calc(100svh - var(--header));
+    margin-inline: auto;
     object-fit: contain;
   }
 </style>

@@ -118,6 +118,13 @@ button {
   transform: none;
 }
 
+/* It is fixed, so it would be printed on every sheet, and paper has no keyboard. */
+@media print {
+  .skip-link {
+    display: none;
+  }
+}
+
 /* A small label with a coloured dot. */
 .chip {
   display: inline-flex;

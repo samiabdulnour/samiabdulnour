@@ -15,7 +15,7 @@ const older = home.marquees[0]?.href;
 
 <Base
   title={portfolio.title}
-  description={`${portfolio.subtitle}: seven projects of Roman Brychta Architekti that Samí Abdulnour worked on, as a booklet.`}
+  description={`${portfolio.subtitle}: seven projects Samí Abdulnour worked on at the studio Roman Brychta Architekti, as a booklet.`}
   image={sheets[0]?.image}
 >
   <header class="top wrap">
@@ -57,8 +57,9 @@ const older = home.marquees[0]?.href;
 
   <section class="notes wrap">
     <p>
-      All seven projects are work of the studio Roman Brychta Architekti. The authors, the collaborators and what Samí did
-      on each project are listed on its first page.
+      Samí worked on these seven projects at the studio Roman Brychta Architekti. The authors, the collaborators and what
+      Samí did are listed on the first two pages of each project. The pages here are pictures; in the PDF the same text
+      can be selected, searched and read aloud.
     </p>
     <div class="notes__links">
       <a class="chip" href="https://brychtaarchitekti.cz/" target="_blank" rel="noopener" style="--dot: var(--red)">
@@ -90,10 +91,31 @@ const older = home.marquees[0]?.href;
     text-transform: uppercase;
   }
 
-  /* On a wide screen the heading, the whole book and its buttons fit on the screen together. */
+  /* What the chips add to the height of the heading: nothing while they stand beside it. */
+  .top + :global(.booklet) {
+    --chips: 0px;
+  }
+
+  /* Below 48rem the chips stand under the heading. They do not fit beside it there
+     anyway; saying so here lets the room kept for the heading (--lead) count their row. */
+  @media (max-width: 47.99rem) {
+    .top__chips {
+      flex-basis: 100%;
+    }
+
+    /* The gap of .top and one chip: its line, its padding and its two borders. */
+    .top + :global(.booklet) {
+      --chips: calc(0.75rem + var(--text-s) * 1.9 + 4px);
+    }
+  }
+
+  /* On a wide screen the heading, the whole book and its buttons fit on the screen together.
+     --lead is the height of what stands above the book. Where it is wrong (the chips on
+     two rows of their own, another font), the script of the booklet measures and corrects
+     it, and the book changes its size once. */
   @media (min-width: 44.01rem), (orientation: landscape) {
     .top + :global(.booklet) {
-      --lead: calc(var(--display-s) * 0.92 + 1.8rem);
+      --lead: calc(var(--display-s) * 0.92 + 1.8rem + var(--chips));
     }
   }
 
@@ -134,13 +156,13 @@ const older = home.marquees[0]?.href;
     text-decoration: none;
     transition:
       background 0.15s,
-      color 0.15s,
-      padding 0.3s var(--ease);
+      color 0.15s;
   }
 
   .contents__name {
     font-size: var(--display-s);
     text-transform: uppercase;
+    transition: transform 0.3s var(--ease);
   }
 
   .contents__page {
@@ -152,7 +174,19 @@ const older = home.marquees[0]?.href;
   .contents__row:focus-visible {
     background: var(--ink);
     color: var(--paper);
-    padding-left: calc(var(--gutter) + 1rem);
+  }
+
+  /* The title steps aside. It is moved, not given more room: a long title that just
+     fits on one line would break onto a second one under the pointer. */
+  .contents__row:hover .contents__name,
+  .contents__row:focus-visible .contents__name {
+    transform: translateX(1rem);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .contents__name {
+      transition: none;
+    }
   }
 
   .contents__row:focus-visible {

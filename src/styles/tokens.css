@@ -1,3 +1,24 @@
+/*
+ * Stands in for Bricolage until its file has arrived: the bold Arial of Windows, macOS and
+ * iOS (or the font that replaces it on Linux and ChromeOS), brought to the width and the line
+ * of Bricolage at weight 800 and 75 % width. Without it the headings are a third wider for a
+ * moment, wrap onto one more line and push the page down when the real font swaps in.
+ * Measured on the site's own headings: Bricolage is 0.73 times as wide as Arial Bold, its
+ * ascent is 0.93 em and its descent 0.27 em (both divided by 0.73 below).
+ * Android has none of these fonts: there the next names in --font-display apply, as before.
+ */
+@font-face {
+  font-family: 'Bricolage Fallback';
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold'), local('Arimo Bold'),
+    local('Arimo-Bold');
+  font-weight: 800;
+  size-adjust: 73%;
+  ascent-override: 127.4%;
+  descent-override: 37%;
+  line-gap-override: 0%;
+}
+
 :root {
   /* Colours of the old site. */
   --red: #ff4747;
@@ -16,7 +37,7 @@
   --acid: #eaff00;
   --violet: #5b2bff;
 
-  --font-display: 'Bricolage Grotesque Variable', 'Arial Narrow', Arial, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Bricolage Fallback', 'Arial Narrow', Arial, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
   --text-s: clamp(0.75rem, 0.72rem + 0.15vw, 0.84rem);

@@ -58,12 +58,16 @@ const [heading, ...labels] = home.collaboration;
 
   <div class="frame" data-hover-frame aria-hidden="true">
     {
+      // The frame is 16rem to 30rem wide (.frame below). All six pictures load with the page,
+      // so a plain screen gets the file of its size and only a dense one the larger file.
       projects.map((project) => (
         <Image
           src={project.data.image}
           alt=""
-          width={720}
-          height={480}
+          width={480}
+          height={320}
+          widths={[480, 720]}
+          sizes="(min-width: 107.5rem) 30rem, (min-width: 57.5rem) 28vw, 16rem"
           fit="cover"
           loading="lazy"
           data-hover-picture={project.id}
@@ -88,7 +92,8 @@ const [heading, ...labels] = home.collaboration;
   }
 
   h1 {
-    font-size: var(--display-l);
+    /* On the narrowest phones the word is wider than the column at the smallest size of the token. */
+    font-size: min(var(--display-l), 14vw);
     line-height: 0.86;
     overflow-wrap: anywhere;
   }
@@ -142,8 +147,9 @@ const [heading, ...labels] = home.collaboration;
     outline-color: var(--mint);
   }
 
-  /* The picture that follows the pointer. */
+  /* The picture that follows the pointer. It stays under the header and above the bottom of the window. */
   .frame {
+    --y: clamp(calc(var(--header) + 0.5rem), calc(var(--hy, 0px) - 50%), calc(100vh - 100% - 1.5rem));
     position: fixed;
     top: 0;
     left: 0;
@@ -155,7 +161,7 @@ const [heading, ...labels] = home.collaboration;
     box-shadow: 8px 8px 0 var(--mint);
     pointer-events: none;
     opacity: 0;
-    translate: calc(var(--hx, 0px) + 1.5rem) calc(var(--hy, 0px) - 50%);
+    translate: calc(var(--hx, 0px) + 1.5rem) var(--y);
     rotate: -2deg;
     scale: 0.9;
     transition:
@@ -164,7 +170,7 @@ const [heading, ...labels] = home.collaboration;
   }
 
   .frame:global(.is-flipped) {
-    translate: calc(var(--hx, 0px) - 100% - 1.5rem) calc(var(--hy, 0px) - 50%);
+    translate: calc(var(--hx, 0px) - 100% - 1.5rem) var(--y);
     rotate: 2deg;
   }
 

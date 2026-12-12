@@ -1,9 +1,11 @@
 ---
 // A project: school works at /works/<slug>/ and the "other stuff" pages at /<slug>/.
+import { getImage } from 'astro:assets';
 import type { CollectionEntry } from 'astro:content';
 import { render } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import { withBase } from '../lib/paths';
+import { sized } from '../lib/pictures';
 import { site } from '../lib/site';
 import Gallery from './Gallery.astro';
 import Pager from './Pager.astro';
@@ -28,6 +30,12 @@ const heading = data.heading ?? data.title;
 const hasText = Boolean(entry.body?.trim());
 // Long texts run in two columns on wide screens, so they do not become a narrow strip.
 const long = (entry.body?.length ?? 0) > 1400;
+// The first picture loads with the page: under a few paragraphs it is still in the first screen
+// of a tall window. It waits for the visitor only behind a film or a text of several screens
+// (4000 characters put it some 1500 px down in a wide window, further in a narrow one).
+const picturesOnTop = !data.video && (entry.body?.length ?? 0) < 4000;
+// The still that stands for the film until it plays.
+const poster = data.video && (await getImage({ src: data.cover, ...sized(data.cover, Math.min(1920, data.cover.width)) })).src;
 
 function clock(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
@@ -62,8 +70,8 @@ const description = plain.length > 170 ? `${plain.slice(0, plain.lastIndexOf(' '
             controls
             muted
             playsinline
-            preload="metadata"
-            poster={data.cover.src}
+            preload="none"
+            poster={poster}
             src={withBase(data.video.src)}
             style={`aspect-ratio:${data.video.aspect}`}
           />
@@ -81,7 +89,7 @@ const description = plain.length > 170 ? `${plain.slice(0, plain.lastIndexOf(' '
       )
     }
 
-    {data.images.length > 0 && <Gallery images={data.images} />}
+    {data.images.length > 0 && <Gallery images={data.images} eager={picturesOnTop} />}
   </article>
 
   <Pager prev={prev} next={next} back={back} />
@@ -145,5 +153,10 @@ const description = plain.length > 170 ? `${plain.slice(0, plain.lastIndexOf(' '
   :global(.theme-black) .project :global(.gallery) {
     border-color: var(--paper);
     background: var(--paper);
+  }
+
+  /* A black page that ends with its text: the rule of the pager below is black too, so the text closes with a white one. */
+  :global(.theme-black) .project__text:last-child {
+    border-bottom: var(--rule) solid var(--paper);
   }
 </style>

@@ -23,7 +23,8 @@ interface Props {
 
 const { sheets, flat = [], pdf, pdfSize, label, store } = Astro.props;
 
-// The book is at most two pages of 56rem wide, on screens with up to three pixels per point.
+// The book is at most two pages of 56rem wide and is shown with up to two pixels per point.
+// The largest file is for the largest screens and for the closer look.
 const WIDTHS = [1280, 1920, 2560, 3200];
 const widest = Math.max(...sheets.map((sheet) => sheet.image.width));
 
@@ -41,7 +42,14 @@ const items = await Promise.all(
         return [width, file.src] as [number, string];
       }),
     );
-    return { label, single, first, files, width: image.width, height: image.height };
+    // WebP halves the colour resolution, which turns the thin coloured lines of the
+    // drawings pale. At reading size that does not show. A drawing is studied in the
+    // closer look, so that view gets the largest size as a JPEG that keeps the colour of
+    // every pixel (see image.service in astro.config.mjs). It weighs a third more than the
+    // WebP, which is why the book and the plain list do not use it.
+    const largest = widths[widths.length - 1]!;
+    const zoom = [largest, (await getImage({ src: image, width: largest, format: 'jpeg', quality: 82 })).src];
+    return { label, single, first, files, zoom, width: image.width, height: image.height };
   }),
 );
 const pages = page - 1;
@@ -64,11 +72,11 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
         <div class="booklet__leaf booklet__leaf--l" data-leaf="l" data-cursor="← Back"></div>
         <div class="booklet__leaf booklet__leaf--r" data-leaf="r" data-cursor="Next →"></div>
         <canvas class="booklet__flip" data-flip hidden></canvas>
-        <div class="booklet__spine"></div>
+        <div class="booklet__spine" data-spine></div>
         <div class="booklet__spine booklet__spine--deep" data-spine-deep></div>
       </div>
     </div>
-    <p class="booklet__status" data-booklet-status hidden></p>
+    <p class="booklet__status" data-booklet-status role="status"></p>
   </div>
 
   <div class="booklet__bar">
@@ -77,11 +85,11 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
     <button class="booklet__key booklet__key--arrow" type="button" data-booklet-next aria-label="Next page">→</button>
     <span class="booklet__gap"></span>
     <button class="booklet__key" type="button" data-booklet-zoom>Zoom <span aria-hidden="true">+</span></button>
-    <a class="booklet__key booklet__key--last" href={withBase(pdf)} target="_blank" rel="noopener">
+    <a class="booklet__key booklet__key--last" href={withBase(pdf)} target="_blank" rel="noopener" data-astro-prefetch="false">
       PDF <span class="booklet__size">{pdfSize}</span> <span aria-hidden="true">↗</span>
       <span class="visually-hidden">(opens in a new tab)</span>
     </a>
-    <span class="visually-hidden" data-booklet-say aria-live="polite"></span>
+    <span class="visually-hidden booklet__say" data-booklet-say aria-live="polite"></span>
   </div>
 
   <ol class="booklet__sheets">
@@ -93,6 +101,7 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
           data-w={item.width}
           data-h={item.height}
           data-srcs={JSON.stringify(item.files)}
+          data-zoom={JSON.stringify(item.zoom)}
         >
           {!item.single && <span id={`page-${item.first + 1}`} />}
           <img
@@ -111,9 +120,20 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
   </ol>
 </section>
 
+<script>
+  // src/scripts/site.ts starts the book. Naming its script here as well lets the browser
+  // ask for it while it reads the page, not after that script has run. The site script
+  // stands before this one in the page (Base.astro), so it does not wait for it.
+  import '../scripts/booklet';
+</script>
+
 <style>
   .booklet {
-    /* --lead, when the page sets it, is the height of what stands between the header and the book. */
+    /* A link to a page puts the black edge of the book right under the header
+       (base.css keeps 1rem of air there for everything else). */
+    scroll-margin-top: -1rem;
+    /* --lead, when the page sets it, is the height of what stands between the header and the book.
+       It is the page's guess; the script measures the real height (--lead-measured). */
     /* Height of a page divided by its width. Set from the pictures. */
     --ratio: 1.2727;
     --bar: 3.5rem;
@@ -122,6 +142,12 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
     --edge: 12px;
     /* How one turn of a page moves the frame on a narrow screen. Set by the script. */
     --turn: 0ms;
+  }
+
+  /* The script puts the focus here after a link to a page, so that the Tab key goes on
+     from the book. The section itself needs no ring. */
+  .booklet:focus-visible {
+    outline: none;
   }
 
   .booklet__stage {
@@ -138,12 +164,24 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
   /* The frame the book is seen through. Its size is the size of the open book. */
   .booklet__view {
     /* The whole book and its buttons fit on the screen under the header. */
-    --room: calc(100svh - var(--header) - var(--lead, 0px) - var(--bar) - 2 * var(--pad) - 2 * var(--rule) - 0.5rem);
-    --page: min((100cqw - 2 * var(--edge)) / 2, max(var(--room), 15rem) / var(--ratio), 56rem);
+    --room: calc(
+      100svh - var(--header) - var(--lead-measured, var(--lead, 0px)) - var(--bar) - 2 * var(--pad) - 2 * var(--rule) -
+        0.5rem
+    );
+    /* The width one page can have, and the width it gets (see the rounding below). */
+    --fit: min((100cqw - 2 * var(--edge)) / 2, max(var(--room), 15rem) / var(--ratio), 56rem);
+    --page: var(--fit);
+    /* How many pages the frame shows. */
+    --across: 2;
     position: relative;
-    width: calc(var(--page) * 2);
-    aspect-ratio: 2 / var(--ratio);
+    width: calc(var(--page) * var(--across));
+    aspect-ratio: var(--across) / var(--ratio);
     touch-action: pan-y pinch-zoom;
+  }
+
+  /* While the page is pinched larger, a finger on the book moves the page in every direction. */
+  .booklet.is-pinched .booklet__view {
+    touch-action: auto;
   }
 
   .booklet__book {
@@ -190,7 +228,7 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
 
   .booklet__flip {
     position: absolute;
-    z-index: 3;
+    z-index: 4;
     top: 0;
     left: 0;
     width: 100%;
@@ -207,7 +245,7 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
   /* Shadow in the gutter. The second one only shows while a page moves. */
   .booklet__spine {
     position: absolute;
-    z-index: 4;
+    z-index: 5;
     top: 0;
     bottom: 0;
     left: 50%;
@@ -227,12 +265,13 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
   }
 
   .booklet__spine--deep {
-    z-index: 5;
+    z-index: 6;
     opacity: 0;
   }
 
+  /* One flat picture has no gutter. During a turn the script fades the shadow in or out. */
   .booklet__book.is-flat .booklet__spine:not(.booklet__spine--deep) {
-    display: none;
+    opacity: 0;
   }
 
   /* Edges of the pages that are not open, left and right of the book. */
@@ -253,15 +292,30 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
     left: 100%;
   }
 
+  /* "Loading" and "did not load": a label over the lower edge of the book, with its own
+     ground, because on a phone there is no room under the book. */
   .booklet__status {
     position: absolute;
-    inset: auto 0 calc(var(--pad) / 2 - 0.6em);
+    z-index: 7;
+    bottom: 0.4rem;
+    left: 50%;
+    width: max-content;
+    max-width: calc(100% - 1rem);
+    padding: 0.3em 0.8em;
+    transform: translateX(-50%);
+    background: var(--ink);
     color: var(--paper);
     font-size: var(--text-s);
     letter-spacing: 0.04em;
     text-align: center;
     text-transform: uppercase;
     pointer-events: none;
+  }
+
+  /* It stays in the page while it has nothing to say: a screen reader only reads out
+     changes of an element it already knows. */
+  .booklet__status:empty {
+    opacity: 0;
   }
 
   /* One page at a time on a narrow upright screen. The book is two pages wide as before,
@@ -276,16 +330,17 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
     }
 
     .booklet__view {
-      --page: min(100cqw, max(var(--room), 15rem) / var(--ratio));
-      width: var(--page);
-      aspect-ratio: 1 / var(--ratio);
+      --fit: min(100cqw, max(var(--room), 15rem) / var(--ratio));
+      --across: 1;
       overflow: hidden;
     }
 
     /* The frame moves at the pace of the fold. */
     .booklet__book {
       width: 200%;
-      transition: transform var(--turn) cubic-bezier(0.65, 0, 0.35, 1);
+      transition-property: transform, top, width, height;
+      transition-duration: var(--turn);
+      transition-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
     }
 
     .booklet__book[data-view] {
@@ -296,9 +351,12 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
       transform: translateX(-50%);
     }
 
-    /* A flat spread is shown whole, half the size. */
+    /* A flat spread is shown whole, half the size. It is sized, not scaled: a scaled
+       picture is drawn soft. */
     .booklet__book[data-view='both'] {
-      transform: translateY(25%) scale(0.5);
+      top: 25%;
+      width: 100%;
+      height: 50%;
     }
 
     .booklet__stack {
@@ -306,11 +364,18 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
     }
   }
 
+  /* A laptop screen is short: less black around the book, more book. */
+  @media (max-height: 50rem) {
+    .booklet__stage {
+      --pad: 1rem;
+    }
+  }
+
   /* On a low screen the buttons may go below the fold, the pages get the height:
-     what is left under the header once the book is scrolled into place (see scroll-padding-top in base.css). */
+     what is left under the header once the book is scrolled into place. */
   @media (max-height: 34rem) {
     .booklet__view {
-      --room: calc(100svh - var(--header) - 1rem - var(--rule) - 2 * var(--pad));
+      --room: calc(100svh - var(--header) - var(--rule) - 2 * var(--pad));
     }
 
     .booklet__stage {
@@ -321,6 +386,40 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
   @media (prefers-reduced-motion: reduce) {
     .booklet__book {
       transition: none;
+    }
+  }
+
+  /* Whole pixels. The sizes above come out as fractions (487.56 px for a page), and then
+     the edge of a page falls inside a pixel: on a phone the page beside the open one
+     showed as a thin line of its colour along the edge. Where the browser can round, a
+     page is a whole number of CSS pixels wide and high and the frame starts on one. That
+     is a whole number of screen pixels where a CSS pixel is one, two or three of them; at
+     other scales (125 %, 2.625) the edges stay soft. Older browsers keep the fractions. */
+  @supports (width: round(down, 1px, 1px)) {
+    .booklet__view {
+      --page: round(down, var(--fit), 1px);
+      height: round(down, calc(var(--page) * var(--ratio)), 1px);
+      aspect-ratio: auto;
+      justify-self: start;
+      /* To the nearest pixel, not down: 100cqw can arrive a hair under a whole number,
+         and rounded down the book then stood one pixel left of the middle. */
+      margin-left: round(calc((100cqw - var(--page) * var(--across)) / 2), 1px);
+    }
+
+    .booklet__stage {
+      padding-inline: round(var(--gutter), 1px);
+    }
+
+    @media (max-width: 44rem) and (orientation: portrait) {
+      .booklet__stage {
+        padding-inline: 0.5rem;
+      }
+
+      /* Half the height of the frame, and in its middle. */
+      .booklet__book[data-view='both'] {
+        top: round(down, calc(var(--page) * var(--ratio) / 4), 1px);
+        height: round(down, calc(var(--page) * var(--ratio) / 2), 1px);
+      }
     }
   }
 
@@ -380,6 +479,19 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
     outline-offset: -6px;
   }
 
+  /* Where the system sets the colours, the pale arrow would look like the other one. */
+  @media (forced-colors: active) {
+    .booklet__key[aria-disabled='true'] {
+      color: GrayText;
+    }
+  }
+
+  /* What a screen reader hears is a sentence, not a label of the bar. */
+  .booklet__say {
+    letter-spacing: normal;
+    text-transform: none;
+  }
+
   .booklet__count {
     display: inline-flex;
     align-items: center;
@@ -432,8 +544,11 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
     list-style: none;
   }
 
+  /* A picture that does not load leaves its description, on the black of the list. */
   .booklet__sheets img {
     width: 100%;
+    color: var(--paper);
+    font-size: var(--text-s);
   }
 
   :global(html.js) .booklet:not(.is-fallback) .booklet__sheets {
@@ -445,6 +560,22 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
   .booklet.is-fallback .booklet__stage,
   .booklet.is-fallback .booklet__bar > :not(a) {
     display: none;
+  }
+
+  /* On paper: every page, one under the other, and no buttons. */
+  @media print {
+    .booklet .booklet__stage,
+    .booklet .booklet__bar > :not(a) {
+      display: none;
+    }
+
+    :global(html.js) .booklet:not(.is-fallback) .booklet__sheets {
+      display: grid;
+    }
+
+    .booklet__sheets li {
+      break-inside: avoid;
+    }
   }
 </style>
 
@@ -469,6 +600,38 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
 
   .booklet__page--one {
     width: 100%;
+  }
+
+  /* A spread that is one flat picture, like the cover, lies on the left leaf alone and
+     reaches across both pages. Two halves that meet in the middle of a picture can show
+     a pale line between them. The right leaf stays in place, empty, for the pointer. */
+  .booklet__book.is-one .booklet__leaf--l {
+    overflow: visible;
+  }
+
+  .booklet__book.is-one .booklet__leaf--r {
+    background: none;
+  }
+
+  .booklet__book.is-one .booklet__leaf--r .booklet__page {
+    visibility: hidden;
+  }
+
+  /* During a turn: the page that comes to light under the sheet, one page wide, and the
+     page on the back of the sheet. The script cuts them to shape and moves the second one. */
+  .booklet__turn {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    width: 50%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--paper);
+    pointer-events: none;
+  }
+
+  .booklet__turn--over {
+    z-index: 3;
   }
 
   html.is-zoomed {
@@ -511,18 +674,76 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
     cursor: grabbing;
   }
 
+  /* The script sets its width (the size of the picture) and, after a click, room above or below. */
+  .booklet-zoom__sheet {
+    width: 100%;
+    margin: auto;
+  }
+
   .booklet-zoom__pan img {
+    display: block;
     width: 100%;
     max-width: none;
     height: auto;
-    margin: auto;
-    background: var(--paper) center / 100% 100% no-repeat;
+    background: var(--paper);
     user-select: none;
     -webkit-user-drag: none;
   }
 
-  .booklet-zoom__pan:focus-visible {
-    outline-offset: -4px;
+  /* The focus ring of the frame lies over the picture, which can be white, yellow or
+     dark: two colours. A shadow of the frame itself would be painted under the picture,
+     so an empty element over the frame draws both. The outline of the frame stays under
+     it, for the case that the ring is not painted. */
+  .booklet-zoom .booklet-zoom__pan:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: -3px;
+  }
+
+  .booklet-zoom__ring {
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .booklet-zoom__pan:focus-visible + .booklet-zoom__ring {
+    box-shadow:
+      inset 0 0 0 3px var(--ink),
+      inset 0 0 0 6px var(--mint);
+  }
+
+  /* Where the system sets the colours, shadows are not painted and an outline has one
+     colour, while the picture keeps its own: on a dark page a dark ring was lost. There
+     the two lines are a border and an outline in the two colours of the system. */
+  @media (forced-colors: active) {
+    .booklet-zoom__pan:focus-visible + .booklet-zoom__ring {
+      border: 3px solid CanvasText;
+      outline: 3px solid Canvas;
+      outline-offset: -6px;
+    }
+  }
+
+  /* "Loading" and "did not load", over the lower edge of the picture. */
+  .booklet-zoom__pan,
+  .booklet-zoom__ring,
+  .booklet-zoom__note {
+    grid-area: 1 / 1;
+  }
+
+  .booklet-zoom__note {
+    z-index: 1;
+    align-self: end;
+    justify-self: center;
+    margin: 0 0 0.6rem;
+    padding: 0.3em 0.8em;
+    background: var(--ink);
+    color: var(--paper);
+    font-size: var(--text-s);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+
+  .booklet-zoom__note:empty {
+    opacity: 0;
   }
 
   .booklet-zoom__bar {
@@ -539,6 +760,7 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
   .booklet-zoom__count {
     margin-right: auto;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .booklet-zoom__bar button {
@@ -550,18 +772,66 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
     cursor: pointer;
   }
 
-  .booklet-zoom__bar button:hover:not(:disabled) {
+  .booklet-zoom__bar button:hover:not([aria-disabled='true']) {
     border-color: var(--mint);
     background: var(--mint);
     color: var(--ink);
   }
 
-  .booklet-zoom__bar button:disabled {
-    opacity: 0.35;
+  /* Only the sign and the border are pale. The focus stays on a button that has just
+     switched off, and its ring has to stay as clear as on the others. */
+  .booklet-zoom__bar button[aria-disabled='true'] {
+    border-color: rgb(255 255 255 / 0.35);
+    color: rgb(255 255 255 / 0.35);
     cursor: default;
   }
 
   .booklet-zoom :focus-visible {
     outline-color: var(--mint);
+  }
+
+  /* The narrowest phones: five buttons and the page numbers in one row. */
+  @media (max-width: 23.5rem) {
+    .booklet-zoom__bar {
+      gap: 0.25rem;
+      padding-inline: 0.5rem;
+    }
+
+    .booklet-zoom__bar button {
+      min-width: 2.5rem;
+    }
+  }
+
+  /* Narrower than any current phone (the cover screen of a folding one): the page
+     numbers get a row of their own, or the last button, Close, would be off the edge. */
+  @media (max-width: 19.9rem) {
+    .booklet-zoom__bar {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .booklet-zoom__count {
+      flex: 0 0 100%;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .booklet-zoom__bar button[aria-disabled='true'] {
+      border-color: GrayText;
+      color: GrayText;
+    }
+  }
+
+  /* On paper the pages are printed as a list (see the rules of .booklet). A closer look
+     that is open would be printed in its place, on every sheet. */
+  @media print {
+    html.is-zoomed {
+      overflow: visible;
+    }
+
+    .booklet-zoom[open],
+    .booklet-zoom::backdrop {
+      display: none;
+    }
   }
 </style>

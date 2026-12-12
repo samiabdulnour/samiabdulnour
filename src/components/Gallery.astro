@@ -2,21 +2,32 @@
 // Pictures of a project in rows of equal height. The order is the order of the old page.
 // Every picture is a link to a large file; src/scripts/lightbox.ts opens it in a viewer.
 import { getImage, Image } from 'astro:assets';
+import { sized, steps } from '../lib/pictures';
 
 interface Props {
   images: { src: ImageMetadata; alt: string }[];
+  /** The first picture is in the first screen of the page: it loads with the page, not when it comes near. */
+  eager?: boolean;
 }
 
-const { images } = Astro.props;
+const { images, eager = false } = Astro.props;
 
-type Item = { src: ImageMetadata; alt: string; ratio: number; large: string; number: number };
+type Item = { src: ImageMetadata; alt: string; ratio: number; widths: number[]; top: { width: number; height: number }; large: string; number: number };
 const items: Item[] = await Promise.all(
-  images.map(async (image, index) => ({
-    ...image,
-    ratio: image.src.width / image.src.height,
-    large: (await getImage({ src: image.src, width: Math.min(2500, image.src.width), format: 'webp', quality: 80 })).src,
-    number: index + 1,
-  })),
+  images.map(async (image, index) => {
+    // Up to 2500 px, as on the old site, and the original itself where it is smaller.
+    const widths = steps(image.src, [480, 800, 1200, 1600, 2500]);
+    const top = sized(image.src, widths.at(-1)!);
+    return {
+      ...image,
+      ratio: image.src.width / image.src.height,
+      widths,
+      top,
+      // The viewer shows the widest file of the srcset, so that file is built once.
+      large: (await getImage({ src: image.src, ...top })).src,
+      number: index + 1,
+    };
+  }),
 );
 
 // The first picture stands alone. After it, a row is full at three pictures or once it is
@@ -38,37 +49,47 @@ items.forEach((item, index) => {
   if (row.length === 3 || width >= 2.6) flush();
 });
 flush();
+
+// What the browser is told about the width of a picture before it has the styles. Up to
+// 48rem the pictures are stacked; the condition must not be true at 48rem itself, where the
+// styles below still stack them.
+function sizes(item: Item, entries: Item[]): string {
+  // Alone in its row: no taller than the window under the header (4.25rem, --header).
+  if (entries.length === 1) return `(min-width: 48.0625rem) min(100vw, calc((100vh - 4.25rem) * ${item.ratio.toFixed(3)})), 100vw`;
+  const width = entries.reduce((sum, entry) => sum + entry.ratio, 0);
+  return `(min-width: 48.0625rem) ${Math.ceil((100 * item.ratio) / width)}vw, 100vw`;
+}
 ---
 
 <div class="gallery">
   {
-    rows.map((entries) => {
-      const width = entries.reduce((sum, entry) => sum + entry.ratio, 0);
-      return (
-        <div class="gallery__row">
-          {entries.map((item) => (
-            <a
-              class="gallery__item"
-              href={item.large}
-              data-lightbox
-              data-cursor="Zoom"
-              data-astro-reload
-              aria-label={`${item.alt || `Picture ${item.number} of ${items.length}`}, open large`}
-              style={`--ratio:${item.ratio.toFixed(4)}`}
-              data-reveal
-            >
-              <Image
-                src={item.src}
-                alt={item.alt}
-                widths={[480, 800, 1200, 1600, 2500].filter((w) => w <= item.src.width)}
-                sizes={`(min-width: 48rem) ${Math.ceil((100 * item.ratio) / width)}vw, 100vw`}
-                loading={item.number === 1 ? 'eager' : 'lazy'}
-              />
-            </a>
-          ))}
-        </div>
-      );
-    })
+    rows.map((entries) => (
+      <div class="gallery__row">
+        {entries.map((item) => (
+          <a
+            class="gallery__item"
+            href={item.large}
+            data-lightbox
+            data-cursor="Zoom"
+            data-astro-reload
+            data-astro-prefetch="false"
+            aria-label={`${item.alt || `Picture ${item.number} of ${items.length}`}, open large`}
+            style={`--ratio:${item.ratio.toFixed(4)};--w:${item.top.width}`}
+            data-reveal
+          >
+            <Image
+              src={item.src}
+              alt={item.alt}
+              width={item.top.width}
+              height={item.top.height}
+              widths={item.widths}
+              sizes={sizes(item, entries)}
+              loading={eager && item.number === 1 ? 'eager' : 'lazy'}
+            />
+          </a>
+        ))}
+      </div>
+    ))
   }
 </div>
 
@@ -112,7 +133,7 @@ flush();
     z-index: 1;
   }
 
-  /* A single picture in a row is not allowed to become taller than the window. */
+  /* A single picture in a row is not allowed to become taller than the window, or wider than its file. */
   .gallery__row:has(> :only-child) {
     justify-content: center;
     background: var(--bg);
@@ -120,7 +141,7 @@ flush();
 
   .gallery__row > :only-child {
     flex: 0 1 auto;
-    width: min(100%, calc((100svh - var(--header)) * var(--ratio)));
+    width: min(100%, calc((100svh - var(--header)) * var(--ratio)), calc(var(--w) * 1px));
   }
 
   @media (max-width: 48rem) {
