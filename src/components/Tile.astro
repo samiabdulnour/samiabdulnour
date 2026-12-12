@@ -1,0 +1,119 @@
+---
+// One work on a grid: picture, name and a line of meta. The whole tile is the link.
+import { Image } from 'astro:assets';
+import { isExternal, withBase } from '../lib/paths';
+
+interface Props {
+  href: string;
+  title: string;
+  image: ImageMetadata;
+  meta?: string;
+  /** Short silent film in public/ that plays while the pointer is over the tile. */
+  preview?: string;
+  index?: number;
+  eager?: boolean;
+}
+
+const { href, title, image, meta, preview, index = 0, eager = false } = Astro.props;
+const external = isExternal(href);
+const host = external ? new URL(href).hostname.replace(/^www\./, '') : undefined;
+---
+
+<a
+  class="tile"
+  href={external ? href : withBase(href)}
+  target={external ? '_blank' : undefined}
+  rel={external ? 'noopener' : undefined}
+  data-cursor={external ? `${host} ↗` : preview ? 'Watch' : 'Open'}
+  data-reveal
+  style={`--i:${index % 3}`}
+>
+  <span class="tile__media">
+    <Image
+      src={image}
+      alt=""
+      widths={[400, 640, 960, 1280]}
+      sizes="(min-width: 60rem) 33vw, (min-width: 36rem) 50vw, 100vw"
+      loading={eager ? 'eager' : 'lazy'}
+    />
+    {preview && <video data-preview muted loop playsinline preload="none" src={withBase(preview)} />}
+  </span>
+  <span class="tile__label">
+    <span class="tile__title">{title}{external && <span class="visually-hidden"> (opens in a new tab)</span>}</span>
+    <span class="tile__meta">{meta}{external ? ' ↗' : ' →'}</span>
+  </span>
+</a>
+
+<style>
+  .tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    background: var(--paper);
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .tile__media {
+    position: relative;
+    display: block;
+    aspect-ratio: 3 / 2;
+    overflow: hidden;
+    background: var(--ink);
+  }
+
+  .tile__media :global(img),
+  .tile__media video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: scale 0.6s var(--ease);
+  }
+
+  .tile__media video {
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .tile__media video.is-playing {
+    opacity: 1;
+  }
+
+  .tile:hover .tile__media :global(img) {
+    scale: 1.05;
+  }
+
+  .tile__label {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.7rem 0.85rem;
+    border-top: var(--rule) solid var(--ink);
+    font-size: var(--text-s);
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+
+  .tile__meta {
+    flex: none;
+    white-space: pre;
+  }
+
+  .tile:hover .tile__label,
+  .tile:focus-visible .tile__label {
+    background: var(--ink);
+    color: var(--mint);
+  }
+
+  .tile:focus-visible {
+    outline-offset: -6px;
+    z-index: 1;
+  }
+</style>

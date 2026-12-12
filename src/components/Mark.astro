@@ -1,0 +1,37 @@
+---
+// The nine-cell mark from the old favicon. Every cell sits in a slot (--x, --y)
+// so the script can shuffle them: see initMarks() in src/scripts/site.ts.
+interface Props {
+  size?: number;
+}
+
+const { size = 28 } = Astro.props;
+const slots = [0, 1, 2].flatMap((y) => [0, 1, 2].map((x) => ({ x, y })));
+---
+
+<svg class="mark" data-mark viewBox="0 0 34 34" width={size} height={size} aria-hidden="true" focusable="false">
+  <g style={`--x:${slots[0]!.x};--y:${slots[0]!.y}`}><rect width="10" height="10" fill="var(--mark-yellow)"></rect></g>
+  <g style={`--x:${slots[1]!.x};--y:${slots[1]!.y}`}><rect width="10" height="10" fill="var(--mark-pink)"></rect></g>
+  <g style={`--x:${slots[2]!.x};--y:${slots[2]!.y}`}><rect width="10" height="10" fill="var(--mark-orange)"></rect></g>
+  <g style={`--x:${slots[3]!.x};--y:${slots[3]!.y}`}><rect width="10" height="10" fill="var(--mark-green)"></rect></g>
+  <g style={`--x:${slots[4]!.x};--y:${slots[4]!.y}`}><circle cx="5" cy="5" r="5" fill="var(--mark-yellow)"></circle></g>
+  <g style={`--x:${slots[5]!.x};--y:${slots[5]!.y}`}>
+    <rect width="10" height="10" fill="var(--mark-green)"></rect>
+    <circle cx="5" cy="5" r="5" fill="var(--mark-yellow)"></circle>
+  </g>
+  <g style={`--x:${slots[6]!.x};--y:${slots[6]!.y}`}><rect width="10" height="10" fill="var(--mark-green)"></rect></g>
+  <g style={`--x:${slots[7]!.x};--y:${slots[7]!.y}`}><rect width="10" height="10" fill="var(--mark-orange)"></rect></g>
+  <g style={`--x:${slots[8]!.x};--y:${slots[8]!.y}`}><path d="M10 0v10H0z" fill="var(--mark-ink, #000)"></path></g>
+</svg>
+
+<style>
+  .mark {
+    flex: none;
+    overflow: visible;
+  }
+
+  .mark g {
+    transform: translate(calc(var(--x) * 12px), calc(var(--y) * 12px));
+    transition: transform 0.45s var(--ease);
+  }
+</style>

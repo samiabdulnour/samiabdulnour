@@ -1,0 +1,146 @@
+---
+import Mark from './Mark.astro';
+import { formatPhone, nav, site } from '../lib/site';
+import { withBase } from '../lib/paths';
+
+interface Props {
+  contact?: boolean;
+}
+
+const { contact = true } = Astro.props;
+const wall = Array.from({ length: 8 });
+---
+
+<footer class="footer theme-black">
+  {
+    contact && (
+      <div class="footer__cta wrap">
+        <p class="chip" style="--dot: var(--mint)">Say hi</p>
+        <a class="footer__mail display" href={`mailto:${site.email}`} data-copy={site.email} data-cursor="Click to copy">
+          {site.email}
+        </a>
+      </div>
+    )
+  }
+
+  <a class="footer__wall" href={withBase('/')} aria-label={`${site.name}, home`}>
+    <div class="footer__track" data-marquee data-speed="40" aria-hidden="true">
+      {
+        [0, 1].map(() => (
+          <div class="footer__group">
+            {wall.map(() => (
+              <>
+                <span>{site.name}</span>
+                <span class="footer__face">:)</span>
+              </>
+            ))}
+          </div>
+        ))
+      }
+    </div>
+  </a>
+
+  <div class="footer__bar wrap">
+    <span class="footer__sign"><Mark size={22} /> © {new Date().getFullYear()} {site.person}</span>
+    <nav aria-label="Footer">
+      {nav.map((item) => <a href={withBase(item.href)}>{item.label}</a>)}
+    </nav>
+    <span>
+      <a href={`mailto:${site.email}`}>{site.email}</a>
+      <a href={`tel:${site.phone}`}>{formatPhone(site.phone)}</a>
+    </span>
+  </div>
+</footer>
+
+<style>
+  .footer {
+    border-top: var(--rule) solid var(--ink);
+    --mark-ink: #fff;
+  }
+
+  .footer__cta {
+    display: grid;
+    justify-items: start;
+    gap: 1.25rem;
+    padding-block: clamp(3rem, 9vw, 7rem) clamp(2rem, 5vw, 4rem);
+  }
+
+  .footer__mail {
+    max-width: 100%;
+    font-size: clamp(1.6rem, 0.2rem + 6.6vw, 7rem);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    transition: color 0.2s;
+  }
+
+  .footer__mail:hover {
+    color: var(--mint);
+  }
+
+  .footer__wall {
+    display: block;
+    overflow: hidden;
+    border-block: var(--rule) solid var(--paper);
+    color: var(--mint);
+    text-decoration: none;
+  }
+
+  .footer__track {
+    display: flex;
+    width: max-content;
+  }
+
+  .footer__group {
+    display: flex;
+    align-items: center;
+    gap: 0.35em;
+    padding-right: 0.35em;
+    font-family: var(--font-display);
+    font-size: clamp(4rem, 14vw, 13rem);
+    font-weight: 800;
+    font-stretch: 75%;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .footer__face {
+    display: inline-block;
+    color: var(--paper);
+    font-family: var(--font-mono);
+    font-weight: 400;
+    font-size: 0.7em;
+    rotate: 90deg;
+  }
+
+  .footer__wall:hover .footer__face {
+    color: var(--red);
+  }
+
+  .footer__bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.75rem 2rem;
+    padding-block: 1.25rem;
+    font-size: var(--text-s);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .footer__bar nav,
+  .footer__bar span {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.25rem;
+  }
+
+  .footer__bar a {
+    text-decoration: none;
+  }
+
+  .footer__bar a:hover {
+    color: var(--mint);
+    text-decoration: underline;
+  }
+</style>

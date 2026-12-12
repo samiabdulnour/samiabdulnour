@@ -1,0 +1,40 @@
+---
+// Heading of a home page section. The lines come from the old site as they were:
+// the first one is the heading, the rest sit next to it as labels.
+interface Props {
+  lines: string[];
+}
+
+const { lines } = Astro.props;
+const [first, ...rest] = lines;
+---
+
+<header class="head wrap">
+  <h2 data-reveal>{first}</h2>
+  <div class="head__side" data-reveal>
+    {rest.map((line) => <span class="chip chip--plain">{line}</span>)}
+    <slot />
+  </div>
+</header>
+
+<style>
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem 2rem;
+    padding-block: clamp(3rem, 8vw, 6.5rem) clamp(1.25rem, 3vw, 2.25rem);
+  }
+
+  h2 {
+    font-size: var(--display-m);
+    text-transform: uppercase;
+  }
+
+  .head__side {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+</style>

@@ -1,0 +1,23 @@
+import contact from '../data/contact.json';
+
+export const site = {
+  name: 'SAMÍ',
+  person: 'Samí Abdulnour',
+  // New line for the home page. Sami's own words, not from the old site.
+  tagline: 'Creative solutions for everything',
+  email: contact.email,
+  phone: contact.phone,
+};
+
+export const nav = [
+  { label: 'Works', href: '/' },
+  { label: 'About', href: '/about/' },
+  { label: 'Contact', href: '/contact/' },
+];
+
+/** "00420721202705" reads better as "+420 721 202 705". The number itself is unchanged. */
+export function formatPhone(phone: string): string {
+  const digits = phone.replace(/^00/, '+');
+  const match = digits.match(/^(\+\d{3})(\d{3})(\d{3})(\d{3})$/);
+  return match ? match.slice(1).join(' ') : phone;
+}

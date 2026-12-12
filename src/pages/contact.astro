@@ -1,0 +1,57 @@
+---
+import Base from '../layouts/Base.astro';
+import { formatPhone, site } from '../lib/site';
+---
+
+<Base title="Contact" description={`Write to ${site.person}: ${site.email}.`} theme="mint" footerContact={false}>
+  <section class="contact wrap">
+    <p class="chip" style="--dot: var(--red)" data-reveal>Contact</p>
+    <h1 data-reveal>
+      <a class="contact__mail" href={`mailto:${site.email}`} data-copy={site.email} data-cursor="Click to copy">{site.email}</a>
+    </h1>
+    <p data-reveal>
+      <a class="contact__phone display" href={`tel:${site.phone}`}>{formatPhone(site.phone)}</a>
+    </p>
+    <p data-reveal>
+      <!-- The old site had a form here. Until there is a place to send forms to, the button opens the mail app. -->
+      <a class="button" href={`mailto:${site.email}`} style="--shade: var(--red)">Send me a message <span aria-hidden="true">→</span></a>
+    </p>
+  </section>
+</Base>
+
+<style>
+  .contact {
+    display: grid;
+    align-content: center;
+    justify-items: start;
+    gap: clamp(1.25rem, 3vw, 2.25rem);
+    min-height: 100svh;
+    padding-block: calc(var(--header) + 3rem) clamp(3rem, 8vw, 6rem);
+  }
+
+  h1 {
+    max-width: 100%;
+    font-size: clamp(1.9rem, 0.2rem + 7.6vw, 9rem);
+    line-height: 0.9;
+  }
+
+  .contact__mail,
+  .contact__phone {
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+
+  .contact__mail:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 0.06em;
+    text-underline-offset: 0.12em;
+  }
+
+  .contact__phone {
+    font-size: var(--display-m);
+  }
+
+  .contact__phone:hover {
+    color: var(--red);
+  }
+</style>

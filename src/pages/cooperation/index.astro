@@ -1,0 +1,210 @@
+---
+// Work done at Roman Brychta Architekti. With a mouse, the picture of a row follows the
+// pointer (initHoverList in src/scripts/site.ts). On touch screens the pictures sit in the rows.
+import { Image } from 'astro:assets';
+import { getCollection } from 'astro:content';
+import home from '../../data/home.json';
+import Base from '../../layouts/Base.astro';
+import { withBase } from '../../lib/paths';
+
+// Order of the old list first, then work that was only on the home page.
+const projects = (await getCollection('collab')).sort(
+  (a, b) => (a.data.listOrder ?? 100 + a.data.order) - (b.data.listOrder ?? 100 + b.data.order),
+);
+const [heading, ...labels] = home.collaboration;
+---
+
+<Base
+  title="Collaboration"
+  description="Projects Samí Abdulnour worked on at Roman Brychta Architekti."
+  theme="red"
+  image={projects[0]?.data.cover}
+>
+  <header class="top wrap">
+    <div class="top__chips" data-reveal>
+      {labels.map((label) => <span class="chip chip--plain">{label}</span>)}
+    </div>
+    <h1 data-reveal>{heading}</h1>
+  </header>
+
+  <ol class="list" data-hover-list>
+    {
+      projects.map((project, index) => {
+        const own = Boolean(project.data.cover);
+        return (
+          <li>
+            <a
+              class="row wrap"
+              href={own ? withBase(`/cooperation/${project.id}/`) : project.data.url}
+              target={own ? undefined : '_blank'}
+              rel={own ? undefined : 'noopener'}
+              data-hover-row={project.id}
+            >
+              <span class="row__number">{String(index + 1).padStart(2, '0')}</span>
+              <span class="row__title display">
+                {project.data.title}
+                {!own && <span class="visually-hidden"> (opens in a new tab)</span>}
+              </span>
+              <Image class="row__thumb" src={project.data.image} alt="" width={360} height={240} fit="cover" loading="lazy" />
+              <span class="row__arrow" aria-hidden="true">
+                {own ? '→' : '↗'}
+              </span>
+            </a>
+          </li>
+        );
+      })
+    }
+  </ol>
+
+  <div class="frame" data-hover-frame aria-hidden="true">
+    {
+      projects.map((project) => (
+        <Image
+          src={project.data.image}
+          alt=""
+          width={720}
+          height={480}
+          fit="cover"
+          loading="lazy"
+          data-hover-picture={project.id}
+        />
+      ))
+    }
+  </div>
+</Base>
+
+<style>
+  .top {
+    display: grid;
+    justify-items: start;
+    gap: 1.25rem;
+    padding-block: calc(var(--header) + clamp(2.5rem, 7vw, 6rem)) clamp(1.75rem, 4vw, 3rem);
+  }
+
+  .top__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  h1 {
+    font-size: var(--display-l);
+    line-height: 0.86;
+    overflow-wrap: anywhere;
+  }
+
+  .list {
+    margin: 0;
+    padding: 0;
+    border-top: var(--rule) solid var(--ink);
+    list-style: none;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 3.5rem minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+    padding-block: clamp(0.9rem, 2.2vw, 1.75rem);
+    border-bottom: var(--rule) solid var(--ink);
+    text-decoration: none;
+    transition:
+      background 0.15s,
+      color 0.15s,
+      padding 0.3s var(--ease);
+  }
+
+  .row__number,
+  .row__arrow {
+    font-size: var(--text-l);
+  }
+
+  .row__title {
+    font-size: var(--display-m);
+    text-transform: uppercase;
+  }
+
+  .row :global(.row__thumb) {
+    width: clamp(4.5rem, 16vw, 9rem);
+    height: auto;
+    border: 2px solid var(--ink);
+  }
+
+  .row:hover,
+  .row:focus-visible {
+    background: var(--ink);
+    color: var(--paper);
+    padding-left: calc(var(--gutter) + 1rem);
+  }
+
+  .row:focus-visible {
+    outline-offset: -6px;
+    outline-color: var(--mint);
+  }
+
+  /* The picture that follows the pointer. */
+  .frame {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 40;
+    width: clamp(16rem, 28vw, 30rem);
+    aspect-ratio: 3 / 2;
+    border: var(--rule) solid var(--ink);
+    background: var(--ink);
+    box-shadow: 8px 8px 0 var(--mint);
+    pointer-events: none;
+    opacity: 0;
+    translate: calc(var(--hx, 0px) + 1.5rem) calc(var(--hy, 0px) - 50%);
+    rotate: -2deg;
+    scale: 0.9;
+    transition:
+      opacity 0.2s,
+      scale 0.3s var(--ease);
+  }
+
+  .frame:global(.is-flipped) {
+    translate: calc(var(--hx, 0px) - 100% - 1.5rem) calc(var(--hy, 0px) - 50%);
+    rotate: 2deg;
+  }
+
+  .frame:global(.is-on) {
+    opacity: 1;
+    scale: 1;
+  }
+
+  .frame :global(img) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+  }
+
+  .frame :global(img.is-on) {
+    opacity: 1;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .row :global(.row__thumb) {
+      display: none;
+    }
+  }
+
+  @media (hover: none), (pointer: coarse) {
+    .frame {
+      display: none;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .row {
+      grid-template-columns: 2rem minmax(0, 1fr) auto;
+    }
+
+    .row__arrow {
+      display: none;
+    }
+  }
+</style>
