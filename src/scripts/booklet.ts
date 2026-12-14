@@ -53,10 +53,10 @@ interface Loaded {
 
 type Point = [number, number];
 
-const FLIP_MS = 560; // one page turn
+const FLIP_MS = 700; // one page turn, as on site-analyst.com
 const PAN_MS = 380; // from the left page to the right one on a narrow screen
-const TILT = (9 * Math.PI) / 180; // tilt of the fold at mid-turn (the top corner leads)
-const HURRY = 0.55; // turns run faster while more are waiting
+const TILT = (3 * Math.PI) / 180; // tilt of the fold at mid-turn (the top corner leads), kept flat
+const HURRY = 0.4; // turns run faster while more are waiting
 const KEEP = 8; // pictures kept ready
 const WAITING = 6; // turns that can wait for the one that is running
 const LOAD_MS = 20000; // how long a turn waits for its pictures
@@ -113,6 +113,8 @@ function clipPoly(poly: Point[], through: Point, normal: Point, keepPositive: bo
 interface Fold {
   /** 0 lying flat, 1 at the top of the turn. */
   lift: number;
+  /** How far the turn has gone, eased: 0 at the start, 1 landed. */
+  e: number;
   /** A point on the fold, and the unit normal of the fold that points away from the gutter. */
   T: Point;
   n: Point;
@@ -158,7 +160,40 @@ function foldAt(t: number, W: number, H: number): Fold {
   // The page is stretched over the whole folded shape, so the slanted crease never
   // reaches past the picture and shows the white behind it.
   const x = Math.max(0, Math.min(edge, W));
-  return { lift, T, n, kept, past, folded, band: W * (0.08 + 0.22 * lift), x, w: Math.max(W, far - x) };
+  return { lift, e: easeInOut(t), T, n, kept, past, folded, band: W * (0.08 + 0.22 * lift), x, w: Math.max(W, far - x) };
+}
+
+/**
+ * Where the page on the back of the sheet lies at a moment of a turn: laid where it will land, its outer
+ * edge on the sheet's, and reflected across the fold with the sheet, so it goes over with it and is not seen
+ * through a window. Returned as a CSS matrix for that page's own box (0..W by 0..H, origin at its top left)
+ * in the book's coordinates, and the outline of the folded part in the page's own box, for its clip-path.
+ * A turn backwards is the mirror image, its page still the right way round.
+ */
+function backOf(fold: Fold, dir: number, W: number): { matrix: string; clip: Point[] } {
+  const [nx, ny] = fold.n;
+  const tn = 2 * (fold.T[0] * nx + fold.T[1] * ny);
+  // a forward turn: the page's point (u, v) is the sheet's (2W - u, v), reflected across the fold
+  const forward = (u: number, v: number): Point => {
+    const x = 2 * W - u;
+    const d = x * nx + v * ny;
+    return [x - 2 * d * nx + tn * nx, v - 2 * d * ny + tn * ny];
+  };
+  const place = (u: number, v: number): Point => {
+    if (dir > 0) return forward(u, v);
+    const [x, y] = forward(W - u, v);
+    return [2 * W - x, y];
+  };
+  const o = place(0, 0);
+  const a = place(1, 0);
+  const c = place(0, 1);
+  const matrix = `matrix(${a[0] - o[0]},${a[1] - o[1]},${c[0] - o[0]},${c[1] - o[1]},${o[0]},${o[1]})`;
+  // the part past the fold, in the page's own box
+  const clip = fold.past.map((p): Point => {
+    const u = 2 * W - p[0];
+    return [dir > 0 ? u : W - u, p[1]];
+  });
+  return { matrix, clip };
 }
 
 /** The shadows of one frame of a turn. `dir` -1 mirrors them for a turn backwards. */
@@ -624,6 +659,9 @@ export function initBooklet(
   const under = part();
   const over = part();
   over.classList.add('booklet__turn--over');
+  // On the page on the back of the sheet: the gutter's shadow it will lie under once down, coming in as it lands.
+  const overShade = document.createElement('div');
+  overShade.className = 'booklet__turn-shade';
 
   // The list of pictures is the fallback for readers without JavaScript and the data for this script.
   const flat = new Set((root.dataset.flat ?? '').split(',').map(Number));
@@ -993,9 +1031,15 @@ export function initBooklet(
     const back = b[other] ? nxt[other] : null;
     const leaf = leaves[turning];
     under.replaceChildren(...(below ? [below] : []));
-    over.replaceChildren(...(back ? [back] : []));
+    over.replaceChildren(...(back ? [back] : []), overShade);
+    // the gutter lies on the side of the back page that meets it: its right edge forwards, its left backwards
+    overShade.dataset.side = dir > 0 ? 'l' : 'r';
     under.style.left = turning === 'l' ? '0' : '50%';
     const percent = (value: number) => `${(value * 100).toFixed(4)}%`;
+    // The shadow in the gutter belongs to two pages side by side. Where a turn starts or
+    // ends on one flat picture, it comes or goes with the sheet.
+    const shade0 = whole(from.sheet) ? 0 : 1;
+    const shade1 = whole(to.sheet) ? 0 : 1;
     const draw = (t: number) => {
       const fold = foldAt(t, W, H);
       // The fold is worked out for a turn forwards. Backwards it is mirrored.
@@ -1007,10 +1051,16 @@ export function initBooklet(
       const edge = turning === 'l' ? 0 : W;
       if (below) under.style.clipPath = cut(fold.past, edge, W);
       else leaf.style.clipPath = cut(fold.kept, edge, W);
-      const left = dir > 0 ? fold.x : 2 * W - fold.x - fold.w;
-      over.style.left = percent(left / (2 * W));
-      over.style.width = percent(fold.w / (2 * W));
-      over.style.clipPath = cut(fold.folded, left, fold.w);
+      // the page on the back goes over with the sheet (backOf)
+      const flap = backOf(fold, dir, W);
+      over.style.left = '0';
+      over.style.width = '50%';
+      over.style.transformOrigin = '0 0';
+      over.style.transform = flap.matrix;
+      over.style.clipPath = flap.clip.length > 2
+        ? `polygon(${flap.clip.map((p) => `${percent(p[0] / W)} ${percent(p[1] / H)}`).join(',')})`
+        : 'polygon(0 0)';
+      overShade.style.opacity = (fold.e * shade1).toFixed(3);
       drawShade(ctx, dir, fold, W, H);
     };
     draw(0);
@@ -1018,11 +1068,9 @@ export function initBooklet(
     over.hidden = false;
     flip!.hidden = false;
 
-    // The shadow in the gutter belongs to two pages side by side. Where a turn starts or
-    // ends on one flat picture, it comes or goes with the sheet.
-    const shade0 = whole(from.sheet) ? 0 : 1;
-    const shade1 = whole(to.sheet) ? 0 : 1;
     if (spine) spine.style.opacity = String(shade0);
+    // While the sheet moves, the gutter's shadow lies under it, not over it, as it does at rest under the pages.
+    book!.classList.add('is-turning');
 
     const duration = FLIP_MS * speed;
     root.style.setProperty('--turn', `${duration}ms`);
@@ -1031,12 +1079,16 @@ export function initBooklet(
     remember();
 
     await new Promise<void>((resolve) => {
-      const t0 = performance.now();
+      // The sheet's progress is summed frame by frame, so a click that arrives mid-turn
+      // speeds up the sheet already moving, not only the ones after it.
+      let last = performance.now();
+      let t = 0;
       const tick = (now: number) => {
         if (dead) return resolve();
-        const t = clamp01((now - t0) / duration);
+        const pace = queue.length ? Math.min(speed, HURRY) : speed;
+        t = clamp01(t + Math.max(0, now - last) / (FLIP_MS * pace));
+        last = now;
         draw(t);
-        deep!.style.opacity = (0.8 * Math.sin(Math.PI * t)).toFixed(3);
         if (spine) spine.style.opacity = (shade0 + (shade1 - shade0) * t).toFixed(3);
         if (t < 1) frame = requestAnimationFrame(tick);
         else resolve();
@@ -1045,8 +1097,9 @@ export function initBooklet(
     });
     if (dead) return;
 
-    deep!.style.opacity = '0';
     if (spine) spine.style.opacity = '';
+    book!.classList.remove('is-turning');
+    over.style.transform = '';
     place(to.sheet, nxt);
     leaf.style.clipPath = '';
     chrome();
