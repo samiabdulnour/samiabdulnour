@@ -1,0 +1,395 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-padding-top: calc(var(--header) + 1rem);
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--text-m);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+img,
+video,
+canvas,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+img,
+video {
+  height: auto;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+figure {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+.display {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 0.92;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.2em;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+::selection {
+  background: var(--ink);
+  color: var(--mint);
+}
+
+:focus-visible {
+  outline: var(--rule) solid var(--fg);
+  outline-offset: 3px;
+}
+
+.theme-white :focus-visible,
+.theme-yellow :focus-visible {
+  outline-color: var(--red);
+}
+
+/* Blocks that paint their own background take a theme class. */
+[class*='theme-'] {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.wrap {
+  padding-inline: var(--gutter);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  padding: 0.6rem 0.9rem;
+  background: var(--ink);
+  color: var(--paper);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+/* It is fixed, so it would be printed on every sheet, and paper has no keyboard. */
+@media print {
+  .skip-link {
+    display: none;
+  }
+}
+
+/* A small label with a coloured dot. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.35em 0.7em;
+  border: 2px solid currentcolor;
+  font-size: var(--text-s);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.chip::before {
+  content: '';
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  background: var(--dot, var(--accent));
+}
+
+.chip--plain::before {
+  content: none;
+}
+
+a.chip {
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+a.chip:hover {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+/* A square button with a hard shadow. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75em;
+  padding: 0.9em 1.3em;
+  border: var(--rule) solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 4px 4px 0 var(--shade, var(--ink));
+  font-family: var(--font-mono);
+  font-size: var(--text-m);
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform 0.15s var(--ease),
+    box-shadow 0.15s var(--ease),
+    background 0.15s,
+    color 0.15s;
+}
+
+.button:hover {
+  transform: translate(-3px, -3px);
+  box-shadow: 7px 7px 0 var(--shade, var(--ink));
+}
+
+.button:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--shade, var(--ink));
+}
+
+.button--light {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* Things that slide in when they enter the viewport. Only with JavaScript. */
+.js [data-reveal] {
+  opacity: 0;
+  transform: translateY(1.5rem);
+  transition:
+    opacity 0.6s var(--ease),
+    transform 0.6s var(--ease);
+  transition-delay: calc(var(--i, 0) * 60ms);
+}
+
+.js [data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .js [data-reveal] {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* On paper nothing scrolls into view, so nothing may wait for it. */
+@media print {
+  .js [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+/* Picture viewer, built by src/scripts/lightbox.ts. */
+.lightbox {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: rgb(0 0 0 / 0.94);
+  color: var(--paper);
+  cursor: zoom-out;
+}
+
+.lightbox[open] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.lightbox::backdrop {
+  background: #000;
+}
+
+.lightbox__image {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  padding: clamp(0.5rem, 2vw, 1.5rem);
+  object-fit: contain;
+  pointer-events: none;
+}
+
+/* The picture before stays out of sight while the next one is on its way. */
+.lightbox[data-state='loading'] .lightbox__image,
+.lightbox[data-state='error'] .lightbox__image {
+  visibility: hidden;
+}
+
+.lightbox__note {
+  grid-area: 1 / 1;
+  place-self: center;
+  padding: 1rem var(--gutter);
+  font-size: var(--text-s);
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+  cursor: default;
+}
+
+.lightbox__note:empty {
+  display: none;
+}
+
+.lightbox__bar {
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 var(--gutter) 1rem;
+  font-size: var(--text-s);
+  letter-spacing: 0.04em;
+  cursor: default;
+}
+
+.lightbox__count {
+  margin-right: auto;
+}
+
+.lightbox__bar button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border: 2px solid var(--paper);
+  background: var(--ink);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.lightbox__bar button:hover {
+  background: var(--mint);
+  border-color: var(--mint);
+  color: var(--ink);
+}
+
+.lightbox :focus-visible {
+  outline-color: var(--mint);
+}
+
+/* Grid of tiles. The gaps show the black behind it, so every tile gets a rule on all sides. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--rule);
+  border-block: var(--rule) solid var(--ink);
+  background: var(--ink);
+}
+
+@media (max-width: 60rem) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* An odd one out at the end takes the whole row. */
+  .tiles > :last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 36rem) {
+  .tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tiles > :last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+
+/* Running text of a project or a long page, written in Markdown. */
+.prose {
+  max-width: 68ch;
+}
+
+.prose > * + * {
+  margin-top: 1.1em;
+}
+
+.prose h2,
+.prose h3 {
+  margin-top: 2em;
+  font-size: var(--display-s);
+}
+
+.prose h3 {
+  font-size: var(--text-l);
+  line-height: 1.1;
+}
+
+.prose ul,
+.prose ol {
+  padding-left: 1.3em;
+}
+
+.prose li + li {
+  margin-top: 0.35em;
+}
+
+.prose a:hover {
+  background: var(--fg);
+  color: var(--bg);
+  text-decoration: none;
+}

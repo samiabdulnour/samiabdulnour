@@ -1,0 +1,162 @@
+---
+// A project: school works at /works/<slug>/ and the "other stuff" pages at /<slug>/.
+import { getImage } from 'astro:assets';
+import type { CollectionEntry } from 'astro:content';
+import { render } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { withBase } from '../lib/paths';
+import { sized } from '../lib/pictures';
+import { site } from '../lib/site';
+import Gallery from './Gallery.astro';
+import Pager from './Pager.astro';
+
+type Entry = CollectionEntry<'works'> | CollectionEntry<'stuff'>;
+interface Link {
+  href: string;
+  title: string;
+}
+
+interface Props {
+  entry: Entry;
+  prev?: Link;
+  next?: Link;
+  back: Link;
+}
+
+const { entry, prev, next, back } = Astro.props;
+const { data } = entry;
+const { Content } = await render(entry);
+const heading = data.heading ?? data.title;
+const hasText = Boolean(entry.body?.trim());
+// Long texts run in two columns on wide screens, so they do not become a narrow strip.
+const long = (entry.body?.length ?? 0) > 1400;
+// The first picture loads with the page: under a few paragraphs it is still in the first screen
+// of a tall window. It waits for the visitor only behind a film or a text of several screens
+// (4000 characters put it some 1500 px down in a wide window, further in a narrow one).
+const picturesOnTop = !data.video && (entry.body?.length ?? 0) < 4000;
+// The still that stands for the film until it plays.
+const poster = data.video && (await getImage({ src: data.cover, ...sized(data.cover, Math.min(1920, data.cover.width)) })).src;
+
+function clock(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
+}
+
+// First sentences of the text, for search engines and link previews.
+// A project without text is described by what its page already says.
+const plain = (entry.body ?? '').replace(/[*_`#>\\]/g, '').replace(/\s+/g, ' ').trim();
+const facts = [heading, data.subheading, data.subtitle, data.kicker && `${data.kicker} by ${site.person}`].filter(Boolean).join('. ');
+const description = plain.length > 170 ? `${plain.slice(0, plain.lastIndexOf(' ', 167))}…` : plain || facts;
+---
+
+<Base title={data.title} description={description} theme={data.theme} image={data.cover}>
+  <article class="project">
+    <header class="project__head wrap">
+      <div class="project__chips" data-reveal>
+        {data.kicker && <span class="chip">{data.kicker}</span>}
+        {data.year && <span class="chip chip--plain">{data.year}</span>}
+        {data.video && <span class="chip chip--plain">Film · {clock(data.video.duration)}</span>}
+      </div>
+      <h1 class="project__title" data-reveal>{heading}</h1>
+      {data.subheading && <p class="project__sub display" data-reveal>{data.subheading}</p>}
+      {data.subtitle && <p class="project__subtitle" data-reveal>{data.subtitle}</p>}
+    </header>
+
+    {
+      data.video && (
+        <div class="project__film">
+          <video
+            data-film
+            aria-label={`Film: ${heading}`}
+            controls
+            muted
+            playsinline
+            preload="none"
+            poster={poster}
+            src={withBase(data.video.src)}
+            style={`aspect-ratio:${data.video.aspect}`}
+          />
+        </div>
+      )
+    }
+
+    {
+      hasText && (
+        <div class="project__text wrap">
+          <div class:list={['prose', { 'prose--long': long }]} data-reveal>
+            <Content />
+          </div>
+        </div>
+      )
+    }
+
+    {data.images.length > 0 && <Gallery images={data.images} eager={picturesOnTop} />}
+  </article>
+
+  <Pager prev={prev} next={next} back={back} />
+</Base>
+
+<style>
+  .project__head {
+    display: grid;
+    justify-items: start;
+    gap: clamp(0.9rem, 2vw, 1.5rem);
+    padding-block: calc(var(--header) + clamp(2.5rem, 7vw, 6rem)) clamp(1.75rem, 4vw, 3rem);
+  }
+
+  .project__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .project__title {
+    max-width: 16em;
+    font-size: var(--display-m);
+    text-transform: uppercase;
+    white-space: pre-line;
+  }
+
+  .project__sub {
+    font-size: var(--display-s);
+  }
+
+  .project__subtitle {
+    max-width: 46ch;
+    font-size: var(--text-l);
+    line-height: 1.3;
+  }
+
+  .project__film {
+    border-block: var(--rule) solid var(--fg);
+    background: #000;
+  }
+
+  .project__film video {
+    width: 100%;
+    max-height: calc(100svh - var(--header));
+    margin-inline: auto;
+  }
+
+  .project__text {
+    padding-block: clamp(2rem, 5vw, 4rem) clamp(2.5rem, 6vw, 5rem);
+  }
+
+  @media (min-width: 64rem) {
+    .prose--long {
+      max-width: 124ch;
+      columns: 2;
+      column-gap: clamp(2rem, 4vw, 4rem);
+    }
+  }
+
+  /* Black pages: white rules around the pictures read better than black on black. */
+  :global(.theme-black) .project :global(.gallery) {
+    border-color: var(--paper);
+    background: var(--paper);
+  }
+
+  /* A black page that ends with its text: the rule of the pager below is black too, so the text closes with a white one. */
+  :global(.theme-black) .project__text:last-child {
+    border-bottom: var(--rule) solid var(--paper);
+  }
+</style>

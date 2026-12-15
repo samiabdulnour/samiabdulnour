@@ -1,0 +1,39 @@
+---
+import Base from '../layouts/Base.astro';
+import { withBase } from '../lib/paths';
+---
+
+<Base title="Page not found" theme="black" footerContact={false} noindex>
+  <section class="lost wrap">
+    <p class="chip" style="--dot: var(--red)">Error 404</p>
+    <h1>Nothing here<span class="lost__face" aria-hidden="true">:(</span></h1>
+    <p>This page does not exist, or it moved when the site was rebuilt.</p>
+    <a class="button button--light" href={withBase('/')} style="--shade: var(--mint)">Back to the works <span aria-hidden="true">→</span></a>
+  </section>
+</Base>
+
+<style>
+  .lost {
+    display: grid;
+    align-content: center;
+    justify-items: start;
+    gap: 1.5rem;
+    min-height: 100svh;
+    padding-block: calc(var(--header) + 3rem) 4rem;
+  }
+
+  h1 {
+    font-size: var(--display-l);
+    line-height: 0.86;
+  }
+
+  .lost__face {
+    display: inline-block;
+    margin-left: 0.25em;
+    color: var(--red);
+    font-family: var(--font-mono);
+    font-weight: 400;
+    font-size: 0.62em;
+    rotate: 90deg;
+  }
+</style>

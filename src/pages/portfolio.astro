@@ -1,0 +1,211 @@
+---
+// The 2026 portfolio as it is in the PDF, as a booklet to page through.
+// The pictures of the pages come from scripts/render-portfolio.mjs.
+import { statSync } from 'node:fs';
+import { join } from 'node:path';
+import Booklet from '../components/Booklet.astro';
+import home from '../data/home.json';
+import Base from '../layouts/Base.astro';
+import { chapters, pageCount, portfolio, sheets } from '../lib/portfolio';
+
+const megabytes = Math.round(statSync(join(process.cwd(), 'public', portfolio.pdf)).size / 1e6);
+const studio = home.collaboration[1];
+const older = home.marquees[0]?.href;
+---
+
+<Base
+  title={portfolio.title}
+  description={`${portfolio.subtitle}: seven projects Samí Abdulnour worked on at the studio Roman Brychta Architekti, as a booklet.`}
+  image={sheets[0]?.image}
+>
+  <header class="top wrap">
+    <h1 data-reveal>{portfolio.title}</h1>
+    <div class="top__chips" data-reveal>
+      <span class="chip" style="--dot: var(--red)">{portfolio.subtitle}</span>
+      {studio && <span class="chip chip--plain">{studio}</span>}
+      <span class="chip chip--plain">{pageCount} pages</span>
+    </div>
+  </header>
+
+  <Booklet
+    sheets={sheets}
+    flat={portfolio.flat}
+    pdf={portfolio.pdf}
+    pdfSize={`${megabytes} MB`}
+    label={`${portfolio.title}, ${portfolio.subtitle}`}
+    store="portfolio-2026"
+  />
+
+  <section class="contents" aria-labelledby="contents-title">
+    <h2 class="contents__title wrap" id="contents-title">
+      <span>Projects</span>
+      <span>Page</span>
+    </h2>
+    <ol class="contents__list">
+      {
+        chapters.map((chapter) => (
+          <li>
+            <a class="contents__row wrap" href={`#page-${chapter.page}`} data-booklet-goto={chapter.page}>
+              <span class="contents__name display">{chapter.title}</span>
+              <span class="contents__page">{String(chapter.page).padStart(2, '0')}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ol>
+  </section>
+
+  <section class="notes wrap">
+    <p>
+      Samí worked on these seven projects at the studio Roman Brychta Architekti. The authors, the collaborators and what
+      Samí did are listed on the first two pages of each project. The pages here are pictures; in the PDF the same text
+      can be selected, searched and read aloud.
+    </p>
+    <div class="notes__links">
+      <a class="chip" href="https://brychtaarchitekti.cz/" target="_blank" rel="noopener" style="--dot: var(--red)">
+        brychtaarchitekti.cz ↗<span class="visually-hidden"> (opens in a new tab)</span>
+      </a>
+      {
+        older && (
+          <a class="chip" href={older} target="_blank" rel="noopener" style="--dot: var(--mint)">
+            Older portfolio with the school projects ↗<span class="visually-hidden"> (opens in a new tab)</span>
+          </a>
+        )
+      }
+    </div>
+  </section>
+</Base>
+
+<style>
+  .top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 2rem;
+    padding-block: calc(var(--header) + 0.9rem) 0.9rem;
+  }
+
+  h1 {
+    font-size: var(--display-s);
+    text-transform: uppercase;
+  }
+
+  /* What the chips add to the height of the heading: nothing while they stand beside it. */
+  .top + :global(.booklet) {
+    --chips: 0px;
+  }
+
+  /* Below 48rem the chips stand under the heading. They do not fit beside it there
+     anyway; saying so here lets the room kept for the heading (--lead) count their row. */
+  @media (max-width: 47.99rem) {
+    .top__chips {
+      flex-basis: 100%;
+    }
+
+    /* The gap of .top and one chip: its line, its padding and its two borders. */
+    .top + :global(.booklet) {
+      --chips: calc(0.75rem + var(--text-s) * 1.9 + 4px);
+    }
+  }
+
+  /* On a wide screen the heading, the whole book and its buttons fit on the screen together.
+     --lead is the height of what stands above the book. Where it is wrong (the chips on
+     two rows of their own, another font), the script of the booklet measures and corrects
+     it, and the book changes its size once. */
+  @media (min-width: 44.01rem), (orientation: landscape) {
+    .top + :global(.booklet) {
+      --lead: calc(var(--display-s) * 0.92 + 1.8rem + var(--chips));
+    }
+  }
+
+  .top__chips,
+  .notes__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .contents__title {
+    display: flex;
+    justify-content: space-between;
+    padding-block: clamp(2rem, 5vw, 3.5rem) 0.75rem;
+    border-bottom: var(--rule) solid var(--ink);
+    font-family: var(--font-mono);
+    font-size: var(--text-s);
+    font-stretch: normal;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+
+  .contents__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .contents__row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding-block: clamp(0.7rem, 1.6vw, 1.15rem);
+    border-bottom: var(--rule) solid var(--ink);
+    text-decoration: none;
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+
+  .contents__name {
+    font-size: var(--display-s);
+    text-transform: uppercase;
+    transition: transform 0.3s var(--ease);
+  }
+
+  .contents__page {
+    font-size: var(--text-l);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .contents__row:hover,
+  .contents__row:focus-visible {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  /* The title steps aside. It is moved, not given more room: a long title that just
+     fits on one line would break onto a second one under the pointer. */
+  .contents__row:hover .contents__name,
+  .contents__row:focus-visible .contents__name {
+    transform: translateX(1rem);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .contents__name {
+      transition: none;
+    }
+  }
+
+  .contents__row:focus-visible {
+    outline-offset: -6px;
+    outline-color: var(--mint);
+  }
+
+  .notes {
+    display: grid;
+    gap: 1.25rem;
+    padding-block: clamp(2rem, 5vw, 3.5rem) clamp(3rem, 7vw, 5rem);
+  }
+
+  .notes p {
+    max-width: 62ch;
+  }
+
+  /* The labels are long, on a phone they may run over two lines. */
+  .notes__links :global(.chip) {
+    white-space: normal;
+  }
+</style>

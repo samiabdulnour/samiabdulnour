@@ -1,0 +1,158 @@
+---
+import '@fontsource-variable/bricolage-grotesque/wdth.css';
+import '@fontsource/ibm-plex-mono/400.css';
+import '@fontsource/ibm-plex-mono/400-italic.css';
+import '@fontsource/ibm-plex-mono/500.css';
+import '../styles/tokens.css';
+import '../styles/base.css';
+import { getImage } from 'astro:assets';
+import fallbackCover from '../assets/works/severografia/cover.jpg';
+import { ClientRouter } from 'astro:transitions';
+import Footer from '../components/Footer.astro';
+import Header from '../components/Header.astro';
+import { withBase } from '../lib/paths';
+import { site } from '../lib/site';
+
+interface Props {
+  /** Page title without the site name. Leave empty on the home page. */
+  title?: string;
+  description?: string;
+  /** Background of the page. */
+  theme?: 'white' | 'black' | 'red' | 'mint' | 'yellow';
+  /** Picture for link previews. Pages without one of their own get the picture of the home page. */
+  image?: ImageMetadata;
+  /** The contact page has its own contact block, the footer skips it there. */
+  footerContact?: boolean;
+  /** Keep the page out of search engines. */
+  noindex?: boolean;
+}
+
+const { title, description, theme = 'white', image, footerContact = true, noindex = false } = Astro.props;
+const fullTitle = title ? `${title} — ${site.name}` : `${site.name} | ${site.tagline}`;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const previewLabel = import.meta.env.PUBLIC_PREVIEW_LABEL;
+// The link preview is 1200 by 630, or smaller in the same shape when the cover is smaller: never enlarged.
+const cover = image ?? fallbackCover;
+const fit = Math.min(1, cover.width / 1200, cover.height / 630);
+const og = await getImage({
+  src: cover,
+  width: Math.round(1200 * fit),
+  height: Math.round(630 * fit),
+  fit: 'cover',
+  format: 'jpg',
+});
+const favicon = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/favicon.svg`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    {description && <meta name="description" content={description} />}
+    {!noindex && <link rel="canonical" href={canonical} />}
+    {(previewLabel || noindex) && <meta name="robots" content={previewLabel ? 'noindex, nofollow' : 'noindex'} />}
+    <link rel="icon" href={withBase('/favicon.ico')} sizes="32x32" />
+    <link rel="icon" type="image/svg+xml" href={favicon} />
+    <link rel="apple-touch-icon" href={withBase('/apple-touch-icon.png')} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={site.name} />
+    <meta property="og:title" content={fullTitle} />
+    {description && <meta property="og:description" content={description} />}
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={new URL(og.src, Astro.site)} />
+    <meta property="og:image:width" content={String(og.attributes.width)} />
+    <meta property="og:image:height" content={String(og.attributes.height)} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="generator" content={Astro.generator} />
+    <script is:inline>
+      // "js" hides what the site script reveals. That script (src/scripts/site.ts) adds
+      // "is-live" when it runs and carries both classes over to every page the router
+      // swaps in. If it has not arrived after a while, show the page as it is without
+      // JavaScript. The plain list of the booklet's pages appears then, and a link to
+      // one of them (#page-N) has to be followed again: it found nothing while they were hidden.
+      document.documentElement.classList.add('js');
+      setTimeout(() => {
+        if (document.documentElement.classList.contains('is-live')) return;
+        document.documentElement.classList.remove('js');
+        if (/^#page-\d+$/.test(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+      }, 4000);
+    </script>
+    <ClientRouter />
+    {
+      /* Before everything in the body: scripts of this kind run in the order they stand
+         in, and the site script must not wait for the viewer of the booklet, which is
+         asked for further down (Booklet.astro). */
+    }
+    <script>
+      import '../scripts/site.ts';
+    </script>
+  </head>
+  <body class={`theme-${theme}`}>
+    <a class="skip-link" href="#content">Skip to content</a>
+    <Header />
+    <main id="content">
+      <slot />
+    </main>
+    <Footer contact={footerContact} />
+    <div class="cursor-chip" data-cursor-chip aria-hidden="true"></div>
+    {previewLabel && <div class="preview-label">Preview · {previewLabel}</div>}
+  </body>
+</html>
+
+<style is:global>
+  /* The label that follows the pointer over tiles and list rows. */
+  .cursor-chip {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 60;
+    max-width: 22rem;
+    padding: 0.4em 0.7em;
+    border: 2px solid var(--ink);
+    background: var(--mint);
+    color: var(--ink);
+    box-shadow: 3px 3px 0 var(--ink);
+    font-size: var(--text-s);
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    pointer-events: none;
+    opacity: 0;
+    translate: var(--cx, 0) var(--cy, 0);
+    scale: 0.6;
+    transform-origin: 0 0;
+    transition:
+      opacity 0.15s,
+      scale 0.15s;
+  }
+
+  .cursor-chip.is-on {
+    opacity: 1;
+    scale: 1;
+  }
+
+  /* Right under the boxes of the header on the right, above the first line of any page. The
+     bottom corners belong to the hint of the hero. It is part of the page and scrolls away
+     with it: fixed, it lay on the booklet once a link had put that under the header. One
+     line, cut short where the branch name is long. On its way up it passes behind the
+     header (z-index 50), not over the menu. */
+  .preview-label {
+    position: absolute;
+    top: 3.75rem;
+    right: 0.5rem;
+    z-index: 40;
+    max-width: calc(100% - 1rem);
+    overflow: hidden;
+    padding: 0.25em 0.6em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background: var(--ink);
+    color: var(--yellow);
+    font-size: 0.7rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+</style>

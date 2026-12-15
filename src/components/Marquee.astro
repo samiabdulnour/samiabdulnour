@@ -1,0 +1,91 @@
+---
+// A band of running text that is one big link, as on the old site.
+// The track is moved by initMarquees() in src/scripts/site.ts, so it can speed up with the scroll.
+import { isExternal } from '../lib/paths';
+
+interface Props {
+  items: string[];
+  href: string;
+  /** What the link does, for screen readers. */
+  label: string;
+  theme?: 'yellow' | 'red' | 'black' | 'mint' | 'white';
+  font?: 'mono' | 'display';
+  /** Pixels per second. A negative value runs to the right. */
+  speed?: number;
+}
+
+const { items, href, label, theme = 'yellow', font = 'display', speed = 90 } = Astro.props;
+const external = isExternal(href);
+const repeat = Array.from({ length: Math.max(4, Math.ceil(10 / items.length)) });
+---
+
+<a
+  class:list={['marquee', `theme-${theme}`, `marquee--${font}`]}
+  href={href}
+  target={external ? '_blank' : undefined}
+  rel={external ? 'noopener' : undefined}
+  data-cursor={external ? 'Open ↗' : 'Open'}
+>
+  <span class="visually-hidden">{label}</span>
+  <div class="marquee__track" data-marquee data-speed={speed} aria-hidden="true">
+    {
+      [0, 1].map(() => (
+        <div class="marquee__group">
+          {repeat.map(() => items.map((item) => <span>{item}</span>))}
+        </div>
+      ))
+    }
+  </div>
+</a>
+
+<style>
+  .marquee {
+    display: block;
+    overflow: hidden;
+    border-block: var(--rule) solid var(--ink);
+    text-decoration: none;
+    transition:
+      background 0.2s,
+      color 0.2s;
+  }
+
+  .marquee:hover {
+    background: var(--fg);
+    color: var(--bg);
+  }
+
+  /* A ring outside the band would be cut off at the sides and lost against the neighbours. */
+  .marquee:focus-visible {
+    outline: calc(var(--rule) * 2) solid var(--ink);
+    outline-offset: calc(var(--rule) * -2);
+  }
+
+  .marquee__track {
+    display: flex;
+    width: max-content;
+  }
+
+  .marquee__group {
+    display: flex;
+    align-items: center;
+    gap: 0.9em;
+    padding: 0.14em 0.9em 0.14em 0;
+    font-size: clamp(3.2rem, 11vw, 9.5rem);
+    line-height: 1.05;
+    white-space: nowrap;
+    text-transform: uppercase;
+  }
+
+  .marquee--display .marquee__group {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-stretch: 75%;
+    letter-spacing: -0.01em;
+  }
+
+  .marquee--mono .marquee__group {
+    font-family: var(--font-mono);
+    font-weight: 400;
+    letter-spacing: 0.02em;
+  }
+</style>

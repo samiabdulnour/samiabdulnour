@@ -1,0 +1,138 @@
+---
+// Bottom of a project page: the way back and the neighbours.
+import { withBase } from '../lib/paths';
+
+interface Link {
+  href: string;
+  title: string;
+}
+
+interface Props {
+  prev?: Link;
+  next?: Link;
+  back: Link;
+}
+
+const { prev, next, back } = Astro.props;
+---
+
+<nav class="pager theme-black" aria-label="More projects">
+  {
+    prev && (
+      <a class="pager__step" href={withBase(prev.href)} rel="prev">
+        <span class="pager__label">← Previous</span>
+        <span class="pager__title display">{prev.title}</span>
+      </a>
+    )
+  }
+  <a class="pager__back" href={withBase(back.href)}>{back.title}</a>
+  {
+    next && (
+      <a class="pager__step pager__step--next" href={withBase(next.href)} rel="next">
+        <span class="pager__label">Next →</span>
+        <span class="pager__title display">{next.title}</span>
+      </a>
+    )
+  }
+</nav>
+
+<style>
+  .pager {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    border-top: var(--rule) solid var(--ink);
+    border-bottom: var(--rule) solid var(--paper);
+  }
+
+  .pager a {
+    text-decoration: none;
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+
+  .pager__step {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 0.6rem;
+    padding: clamp(1.5rem, 4vw, 3rem) var(--gutter);
+  }
+
+  .pager__step--next {
+    grid-column: 3;
+    justify-items: end;
+    text-align: right;
+  }
+
+  .pager__label,
+  .pager__back {
+    font-size: var(--text-s);
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .pager__title {
+    font-size: var(--display-s);
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+  }
+
+  .pager__back {
+    grid-column: 2;
+    display: grid;
+    place-items: center;
+    padding: 1rem 1.5rem;
+    border-inline: var(--rule) solid var(--paper);
+  }
+
+  .pager a:hover,
+  .pager a:focus-visible {
+    background: var(--mint);
+    color: var(--ink);
+  }
+
+  .pager a:focus-visible {
+    outline-offset: -6px;
+    outline-color: var(--ink);
+  }
+
+  @media (max-width: 44rem) {
+    .pager {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .pager__back {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      border-inline: 0;
+      border-top: var(--rule) solid var(--paper);
+    }
+
+    .pager__step--next {
+      grid-column: 2;
+      border-left: var(--rule) solid var(--paper);
+    }
+  }
+
+  /* Too narrow for two long titles next to each other: one below the other. */
+  @media (max-width: 26rem) {
+    .pager {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .pager__step--next {
+      grid-column: 1;
+      border-left: 0;
+    }
+
+    .pager__step + .pager__back + .pager__step--next {
+      border-top: var(--rule) solid var(--paper);
+    }
+
+    .pager__back {
+      grid-row: 3;
+    }
+  }
+</style>

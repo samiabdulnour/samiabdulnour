@@ -1,0 +1,130 @@
+---
+// One work on a grid: picture, name and a line of meta. The whole tile is the link.
+import { Image } from 'astro:assets';
+import { isExternal, withBase } from '../lib/paths';
+import { sized, steps } from '../lib/pictures';
+
+interface Props {
+  href: string;
+  title: string;
+  image: ImageMetadata;
+  meta?: string;
+  /** Short silent film in public/ that plays while the pointer is over the tile. */
+  preview?: string;
+  index?: number;
+  /** The last tile of a list with an odd number of entries. Where the grid has two columns it takes a whole row. */
+  alone?: boolean;
+}
+
+const { href, title, image, meta, preview, index = 0, alone = false } = Astro.props;
+const external = isExternal(href);
+const host = external ? new URL(href).hostname.replace(/^www\./, '') : undefined;
+// Three columns, two up to 60rem, one up to 36rem (.tiles in base.css). The conditions must
+// not be true at 60rem and 36rem themselves, where the grid already has one column fewer.
+const sizes = alone ? '(min-width: 60.0625rem) 33vw, 100vw' : '(min-width: 60.0625rem) 33vw, (min-width: 36.0625rem) 50vw, 100vw';
+const widths = steps(image, alone ? [400, 640, 960, 1280, 1600] : [400, 640, 960, 1280]);
+---
+
+<a
+  class="tile"
+  href={external ? href : withBase(href)}
+  target={external ? '_blank' : undefined}
+  rel={external ? 'noopener' : undefined}
+  data-cursor={external ? `${host} ↗` : preview ? 'Watch' : 'Open'}
+  data-reveal
+  style={`--i:${index % 3}`}
+>
+  <span class="tile__media">
+    <Image src={image} alt="" {...sized(image, widths.at(-1)!)} widths={widths} sizes={sizes} loading="lazy" />
+    {preview && <video data-preview aria-hidden="true" tabindex="-1" muted loop playsinline preload="none" src={withBase(preview)} />}
+  </span>
+  <span class="tile__label">
+    <span class="tile__title">{title}{external && <span class="visually-hidden"> (opens in a new tab)</span>}</span>
+    <span class="tile__meta">{meta}{external ? ' ↗' : ' →'}</span>
+  </span>
+</a>
+
+<style>
+  .tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    background: var(--paper);
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .tile__media {
+    position: relative;
+    display: block;
+    aspect-ratio: 3 / 2;
+    overflow: hidden;
+    background: var(--ink);
+  }
+
+  .tile__media :global(img),
+  .tile__media video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: scale 0.6s var(--ease);
+  }
+
+  .tile__media video {
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .tile__media video.is-playing {
+    opacity: 1;
+  }
+
+  .tile:hover .tile__media :global(img) {
+    scale: 1.05;
+  }
+
+  .tile__label {
+    /* Fills the tile down to its edge when the tile next to it is taller. */
+    flex: 1;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.7rem 0.85rem;
+    border-top: var(--rule) solid var(--ink);
+    font-size: var(--text-s);
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+
+  .tile__meta {
+    flex: none;
+    white-space: pre;
+  }
+
+  .tile:hover .tile__label,
+  .tile:focus-visible .tile__label {
+    background: var(--ink);
+    color: var(--mint);
+  }
+
+  .tile:focus-visible {
+    outline-offset: -6px;
+    z-index: 1;
+  }
+
+  /* The picture lies over the ring of the tile, so the ring is drawn once more on top of it. */
+  .tile:focus-visible::after {
+    content: '';
+    position: absolute;
+    inset: 6px;
+    outline: inherit;
+    pointer-events: none;
+  }
+</style>

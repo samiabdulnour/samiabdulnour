@@ -1,0 +1,185 @@
+---
+import Mark from './Mark.astro';
+import { nav, site } from '../lib/site';
+import { withBase } from '../lib/paths';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const path = Astro.url.pathname.slice(base.length) || '/';
+// Everything that has no entry of its own belongs to Works.
+const current = nav.find((item) => item.href !== '/' && path.startsWith(item.href))?.href ?? (path.startsWith('/archive-privacy') ? '' : '/');
+---
+
+<header class="site-header">
+  <a class="box logo" href={withBase('/')} aria-label={`${site.name}, home`}>
+    <Mark />
+    <span class="logo__name">{site.name}</span>
+  </a>
+  <nav class="box nav" aria-label="Main">
+    {
+      nav.map((item) => (
+        <a href={withBase(item.href)} aria-current={item.href === current ? 'page' : undefined}>
+          {item.label}
+        </a>
+      ))
+    }
+  </nav>
+  <a class="box hi" href={withBase('/contact/')}>
+    Say hi <span class="hi__face" aria-hidden="true"></span>
+  </a>
+</header>
+
+<style>
+  .site-header {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 50;
+    display: flex;
+    align-items: stretch;
+    gap: 0.5rem;
+    padding: 0.75rem var(--gutter) 0;
+    pointer-events: none;
+    --fg: var(--ink);
+  }
+
+  .box {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    border: 2px solid var(--ink);
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 3px 3px 0 var(--ink);
+    font-size: var(--text-s);
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    text-decoration: none;
+    pointer-events: auto;
+    transition:
+      transform 0.15s var(--ease),
+      box-shadow 0.15s var(--ease),
+      background 0.15s;
+  }
+
+  .logo {
+    gap: 0.6rem;
+    padding: 0 0.8rem 0 0.55rem;
+  }
+
+  .logo__name {
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    font-weight: 800;
+    font-stretch: 75%;
+    letter-spacing: -0.01em;
+    line-height: 1;
+  }
+
+  a.box:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 5px 5px 0 var(--ink);
+  }
+
+  /* The ring sits inside the box, so it shows on every page colour, black included. */
+  a.box:focus-visible,
+  .nav a:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -6px;
+  }
+
+  .nav a:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .nav {
+    padding: 0 0.35rem;
+  }
+
+  .nav a {
+    position: relative;
+    padding: 0.55rem 0.6rem;
+    text-decoration: none;
+    text-transform: uppercase;
+  }
+
+  .nav a::after {
+    content: '';
+    position: absolute;
+    inset: auto 0.6rem 0.4rem;
+    height: 2px;
+    background: currentcolor;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.2s var(--ease);
+  }
+
+  .nav a:hover::after,
+  .nav a[aria-current]::after {
+    transform: scaleX(1);
+  }
+
+  .hi {
+    margin-left: auto;
+    padding: 0 0.9rem;
+    background: var(--mint);
+    text-transform: uppercase;
+    white-space: pre;
+  }
+
+  .hi__face::after {
+    content: ':)';
+  }
+
+  .hi:hover .hi__face::after {
+    content: ';)';
+  }
+
+  /* A fixed box is printed on every sheet, over whatever is there. On paper the header
+     stands once, at the top of the first one. */
+  @media print {
+    .site-header {
+      position: absolute;
+    }
+  }
+
+  /* Logo, menu and "Say hi" need about 35rem in a row. Below that the tile goes: "Contact" in the menu leads to the same page. */
+  @media (max-width: 36rem) {
+    .hi {
+      display: none;
+    }
+  }
+
+  @media (max-width: 30rem) {
+    .hi,
+    .logo__name {
+      display: none;
+    }
+
+    .logo {
+      padding-inline: 0.45rem;
+    }
+
+    .nav a {
+      padding-inline: 0.45rem;
+    }
+
+    .nav a::after {
+      inset-inline: 0.45rem;
+    }
+  }
+
+  /* The smallest phones: the four entries still fit in one row. */
+  @media (max-width: 22.5rem) {
+    .nav {
+      padding: 0 0.15rem;
+      font-size: 0.68rem;
+    }
+
+    .nav a {
+      padding-inline: 0.28rem;
+    }
+
+    .nav a::after {
+      inset-inline: 0.28rem;
+    }
+  }
+</style>

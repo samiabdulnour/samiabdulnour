@@ -1,0 +1,90 @@
+/*
+ * Stands in for Bricolage until its file has arrived: the bold Arial of Windows, macOS and
+ * iOS (or the font that replaces it on Linux and ChromeOS), brought to the width and the line
+ * of Bricolage at weight 800 and 75 % width. Without it the headings are a third wider for a
+ * moment, wrap onto one more line and push the page down when the real font swaps in.
+ * Measured on the site's own headings: Bricolage is 0.73 times as wide as Arial Bold, its
+ * ascent is 0.93 em and its descent 0.27 em (both divided by 0.73 below).
+ * Android has none of these fonts: there the next names in --font-display apply, as before.
+ */
+@font-face {
+  font-family: 'Bricolage Fallback';
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold'), local('Arimo Bold'),
+    local('Arimo-Bold');
+  font-weight: 800;
+  size-adjust: 73%;
+  ascent-override: 127.4%;
+  descent-override: 37%;
+  line-gap-override: 0%;
+}
+
+:root {
+  /* Colours of the old site. */
+  --red: #ff4747;
+  --mint: #47ffb9;
+  --yellow: #fdff93;
+  --ink: #000;
+  --paper: #fff;
+
+  /* Colours of the favicon mark. */
+  --mark-yellow: #fbee4f;
+  --mark-pink: #ee8a99;
+  --mark-orange: #ef8633;
+  --mark-green: #93e68c;
+
+  /* Extra colours for the architectons in the hero, taken from Digital Malevich. */
+  --acid: #eaff00;
+  --violet: #5b2bff;
+
+  --font-display: 'Bricolage Grotesque Variable', 'Bricolage Fallback', 'Arial Narrow', Arial, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  --text-s: clamp(0.75rem, 0.72rem + 0.15vw, 0.84rem);
+  --text-m: clamp(0.92rem, 0.88rem + 0.2vw, 1.05rem);
+  --text-l: clamp(1.15rem, 1rem + 0.7vw, 1.6rem);
+  --display-s: clamp(1.5rem, 1.1rem + 1.9vw, 2.75rem);
+  --display-m: clamp(2.2rem, 1.2rem + 4.6vw, 5.5rem);
+  --display-l: clamp(3rem, 0.6rem + 11vw, 11.5rem);
+
+  --rule: 3px;
+  --gutter: clamp(1rem, 4vw, 3.5rem);
+  --header: 4.25rem;
+  --shadow: 4px 4px 0 var(--ink);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Current section colours. Sections override them with a theme class. */
+  --bg: var(--paper);
+  --fg: var(--ink);
+  --accent: var(--red);
+}
+
+.theme-white {
+  --bg: var(--paper);
+  --fg: var(--ink);
+  --accent: var(--red);
+}
+
+.theme-black {
+  --bg: var(--ink);
+  --fg: var(--paper);
+  --accent: var(--mint);
+}
+
+.theme-red {
+  --bg: var(--red);
+  --fg: var(--ink);
+  --accent: var(--paper);
+}
+
+.theme-mint {
+  --bg: var(--mint);
+  --fg: var(--ink);
+  --accent: var(--red);
+}
+
+.theme-yellow {
+  --bg: var(--yellow);
+  --fg: var(--ink);
+  --accent: var(--red);
+}

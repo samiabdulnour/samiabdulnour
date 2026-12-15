@@ -1,0 +1,132 @@
+---
+// Home. On the old site this was the "Works" page; the hero on top is new.
+// The yellow band led to a flip book of the school portfolio there. It opens the 2026
+// portfolio now, and /portfolio/ links on to the old flip book.
+import { getCollection } from 'astro:content';
+import Hero from '../components/Hero.astro';
+import Marquee from '../components/Marquee.astro';
+import SectionHead from '../components/SectionHead.astro';
+import Tile from '../components/Tile.astro';
+import home from '../data/home.json';
+import Base from '../layouts/Base.astro';
+import { withBase } from '../lib/paths';
+import { site } from '../lib/site';
+
+const collab = (await getCollection('collab')).sort((a, b) => a.data.order - b.data.order);
+const works = (await getCollection('works')).sort((a, b) => a.data.order - b.data.order);
+const stuff = (await getCollection('stuff')).sort((a, b) => a.data.order - b.data.order);
+const [portfolio, app] = home.marquees;
+// The last tile of an odd list fills a whole row where the grid has two columns, and needs a wider picture for it.
+const lastOfOdd = (list: unknown[], index: number) => list.length % 2 === 1 && index === list.length - 1;
+
+// Tells search engines whose site this is. Only facts the site itself states.
+const home_url = new URL(withBase('/'), Astro.site).href;
+const about_url = new URL(withBase('/about/'), Astro.site).href;
+const linked = [
+  { '@context': 'https://schema.org', '@type': 'WebSite', name: site.name, alternateName: site.person, url: home_url },
+  { '@context': 'https://schema.org', '@type': 'Person', name: site.person, jobTitle: 'Architect', url: about_url },
+];
+---
+
+<Base
+  description="Samí Abdulnour, architect. Architecture, visualisation, 3D reconstruction, apps and digital art."
+  image={works[0]?.data.cover}
+>
+  <script type="application/ld+json" is:inline set:html={JSON.stringify(linked)} />
+  <Hero />
+
+  <section id="collaboration" class="theme-white">
+    <SectionHead lines={home.collaboration}>
+      <a class="chip" href={withBase('/cooperation/')} style="--dot: var(--red)">All projects →</a>
+    </SectionHead>
+    <div class="tiles">
+      {
+        collab.map((entry, index) => (
+          <Tile
+            href={entry.data.url}
+            title={entry.data.title}
+            image={entry.data.image}
+            index={index}
+            alone={lastOfOdd(collab, index)}
+          />
+        ))
+      }
+    </div>
+  </section>
+
+  {
+    portfolio && (
+      <Marquee
+        items={portfolio.items}
+        href={withBase('/portfolio/')}
+        label="Portfolio 2022–2026 as a booklet"
+        theme="yellow"
+        font="mono"
+        speed={70}
+      />
+    )
+  }
+
+  <section id="school" class="theme-mint">
+    <SectionHead lines={home.school} />
+    <div class="tiles">
+      {
+        works.map((entry, index) => (
+          <Tile
+            href={`/works/${entry.id}/`}
+            title={entry.data.title}
+            image={entry.data.cover}
+            meta={entry.data.year ? String(entry.data.year) : undefined}
+            preview={entry.data.video?.preview}
+            index={index}
+            alone={lastOfOdd(works, index)}
+          />
+        ))
+      }
+    </div>
+  </section>
+
+  {
+    app && (
+      <div id="apps">
+        <Marquee
+          items={app.items}
+          href={app.href}
+          label="New app on AppStore, Archipic: Archi.vé on the App Store (opens in a new tab)"
+          theme="red"
+          font="display"
+          speed={-110}
+        />
+      </div>
+    )
+  }
+
+  <section id="other" class="theme-white">
+    <SectionHead lines={home.other} />
+    <div class="tiles">
+      {
+        stuff.map((entry, index) => (
+          <Tile
+            href={entry.data.url ?? `/${entry.id}/`}
+            title={entry.data.title}
+            image={entry.data.cover}
+            meta={entry.data.year ? String(entry.data.year) : undefined}
+            index={index}
+            alone={lastOfOdd(stuff, index)}
+          />
+        ))
+      }
+    </div>
+  </section>
+</Base>
+
+<style>
+  /* The band and the grids already draw their own rules, two in a row would double up. */
+  section :global(.tiles) {
+    border-bottom: 0;
+  }
+
+  #other {
+    padding-bottom: 0;
+  }
+</style>

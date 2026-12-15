@@ -1,0 +1,25 @@
+---
+// A page that only sends the visitor on. For addresses of the old site that have no page of their own now.
+import { withBase } from '../lib/paths';
+
+interface Props {
+  to: string;
+}
+
+const target = withBase(Astro.props.to);
+const canonical = new URL(target, Astro.site);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Moved</title>
+    <meta http-equiv="refresh" content={`0; url=${target}`} />
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href={canonical} />
+  </head>
+  <body>
+    <p>This page moved: <a href={target}>{canonical.href}</a></p>
+  </body>
+</html>
