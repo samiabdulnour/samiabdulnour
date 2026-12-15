@@ -254,11 +254,11 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
     background: linear-gradient(
       to right,
       rgb(0 0 0 / 0) 0%,
-      rgb(0 0 0 / 0.06) 36%,
-      rgb(0 0 0 / 0.16) 49%,
-      rgb(0 0 0 / 0.22) 50%,
-      rgb(0 0 0 / 0.14) 52%,
-      rgb(0 0 0 / 0.05) 70%,
+      rgb(0 0 0 / 0.035) 36%,
+      rgb(0 0 0 / 0.1) 49%,
+      rgb(0 0 0 / 0.15) 50%,
+      rgb(0 0 0 / 0.08) 52%,
+      rgb(0 0 0 / 0.025) 70%,
       rgb(0 0 0 / 0) 100%
     );
     pointer-events: none;
@@ -632,6 +632,44 @@ const ratio = (items.find((item) => !item.single) ?? items[0]!).height / (widest
 
   .booklet__turn--over {
     z-index: 3;
+  }
+
+  /* While a sheet turns, the gutter lies above the page coming to light and under the
+     sheet itself, as it looks at rest; the deep shadow is not used. */
+  .booklet__book.is-turning .booklet__spine {
+    z-index: 2;
+  }
+
+  .booklet__book.is-turning .booklet__spine--deep {
+    opacity: 0;
+  }
+
+  /* Gutter shading on the back of the sheet, faded in as it lands. */
+  .booklet__turn-shade {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .booklet__turn-shade[data-side='l'] {
+    background: linear-gradient(
+      to left,
+      rgb(0 0 0 / 0.15) 0%,
+      rgb(0 0 0 / 0.1) 0.24%,
+      rgb(0 0 0 / 0.035) 3.36%,
+      rgb(0 0 0 / 0) 12%
+    );
+  }
+
+  .booklet__turn-shade[data-side='r'] {
+    background: linear-gradient(
+      to right,
+      rgb(0 0 0 / 0.15) 0%,
+      rgb(0 0 0 / 0.08) 0.48%,
+      rgb(0 0 0 / 0.025) 4.8%,
+      rgb(0 0 0 / 0) 12%
+    );
   }
 
   html.is-zoomed {
